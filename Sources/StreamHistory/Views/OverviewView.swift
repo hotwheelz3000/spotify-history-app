@@ -1,0 +1,175 @@
+import SwiftUI
+
+struct OverviewView: View {
+    @Environment(HistoryStore.self) private var store
+    @Environment(\.openURL) private var openURL
+    @State private var stats = Stats()
+    @State private var showSettings = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
+                              spacing: 12) {
+                        StatCard(title: "Listening time", value: Fmt.listening(stats.totalMs), icon: "headphones")
+                        StatCard(title: "Plays", value: stats.plays.formatted(), icon: "play.fill")
+                        StatCard(title: "Songs", value: stats.songs.formatted(), icon: "music.note")
+                        StatCard(title: "Artists", value: stats.artists.formatted(), icon: "music.mic")
+                    }
+
+                    if let song = stats.topSong {
+                        highlight("Top song", item: song, round: false)
+                    }
+                    if let artist = stats.topArtist {
+                        highlight("Top artist", item: artist, round: true)
+                    }
+
+                    VStack(spacing: 0) {
+                        if let day = stats.busiestDay {
+                            infoRow("Busiest day", Fmt.dayTitle(day), detail: Fmt.listening(stats.busiestDayMs))
+                            Divider().padding(.leading)
+                        }
+                        if let first = stats.firstTs {
+                            infoRow("First play", Fmt.date(first))
+                            Divider().padding(.leading)
+                        }
+                        if let last = stats.lastTs {
+                            infoRow("Last play", Fmt.date(last))
+                        }
+                    }
+                    .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.06)))
+                }
+                .padding()
+            }
+            .overlay {
+                if stats.plays == 0 {
+                    ContentUnavailableView("No plays", systemImage: "music.note",
+                                           description: Text("Nothing played in \(store.filter.title)."))
+                }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) { TopBar() }
+            .navigationTitle(L10n.appName)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showSettings = true } label: { Image(systemName: "gearshape") }
+                }
+            }
+            .sheet(isPresented: $showSettings) { SettingsView() }
+            .task(id: store.filterVersion) { stats = store.stats() }
+        }
+    }
+
+    private func highlight(_ label: String, item: TopItem, round: Bool) -> some View {
+        Button {
+            if let url = item.link { openURL(url) }
+        } label: {
+            HStack(spacing: 14) {
+                ArtView(uri: item.artURI, size: 72, corner: round ? 36 : 8)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(label.uppercased())
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Theme.accent)
+                    Text(item.title)
+                        .font(.title3.weight(.bold))
+                        .lineLimit(2)
+                    Text("\(Fmt.minutes(item.ms)) · \(Fmt.plays(item.count))")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.06)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func infoRow(_ label: String, _ value: String, detail: String? = nil) -> some View {
+        HStack {
+            Text(label).foregroundStyle(.secondary)
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(value).fontWeight(.semibold)
+                if let detail {
+                    Text(detail).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding()
+    }
+}
+
+struct StatCard: View {
+    let title: String
+    let value: String
+    let icon: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Image(systemName: icon)
+                .foregroundStyle(Theme.accent)
+            Text(value)
+                .font(.title2.weight(.bold).monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(title)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.06)))
+    }
+}
+
+struct SettingsView: View {
+    @Environment(HistoryStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmDelete = false
+
+    var body: some View {
+        @Bindable var store = store
+        NavigationStack {
+            Form {
+                Section {
+                    Toggle("Hide plays under 30 seconds", isOn: $store.hideShort)
+                } footer: {
+                    Text("Skipped songs are left out of every screen, the same way Spotify counts a stream.")
+                }
+                Section {
+                    ImportButton {
+                        Label("Import new history", systemImage: "square.and.arrow.down")
+                    }
+                } footer: {
+                    Text("Replaces what's here with the files you pick.")
+                }
+                Section {
+                    Button("Delete history", role: .destructive) { confirmDelete = true }
+                }
+                Section {
+                    LabeledContent("Version", value: BuildInfo.label)
+                } footer: {
+                    Text("Unofficial. Not made by or connected to Spotify. Album covers come from Spotify's public link previews.")
+                }
+            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .confirmationDialog("Delete your imported history from this phone?", isPresented: $confirmDelete,
+                                titleVisibility: .visible) {
+                Button("Delete history", role: .destructive) {
+                    store.deleteAll()
+                    dismiss()
+                }
+            }
+            .onChange(of: store.phase) { _, phase in
+                if phase == .importing { dismiss() }
+            }
+        }
+    }
+}

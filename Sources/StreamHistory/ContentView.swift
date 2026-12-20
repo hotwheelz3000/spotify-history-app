@@ -1,0 +1,39 @@
+import SwiftUI
+
+enum Theme {
+    static let accent = Color(red: 0.16, green: 0.84, blue: 0.50)
+}
+
+struct ContentView: View {
+    @State private var store = HistoryStore()
+
+    var body: some View {
+        @Bindable var store = store
+        Group {
+            switch store.phase {
+            case .loading:
+                ProgressView()
+            case .empty, .importing:
+                ImportView()
+            case .ready:
+                TabView {
+                    OverviewView()
+                        .tabItem { Label("Overview", systemImage: "chart.bar.fill") }
+                    TopView()
+                        .tabItem { Label("Top", systemImage: "list.number") }
+                    HistoryView()
+                        .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
+                }
+            }
+        }
+        .environment(store)
+        .tint(Theme.accent)
+        .preferredColorScheme(.dark)
+        .task { await store.load() }
+        .alert("Couldn't import", isPresented: $store.showError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(store.errorMessage ?? "")
+        }
+    }
+}

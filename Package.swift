@@ -29,8 +29,13 @@ let rustTargets: [Target] = hasRust ? [
     ),
 ] : []
 
+var appDependencies: [Target.Dependency] = [
+    .product(name: "ZIPFoundation", package: "ZIPFoundation"),
+]
+if hasRust { appDependencies.append("AppCore") }
+
 let package = Package(
-    name: "MyApp",
+    name: "StreamHistory",
     defaultLocalization: "en",
     platforms: [
         .iOS(.v17),
@@ -40,19 +45,21 @@ let package = Package(
         // An xtool project should contain exactly one library product,
         // representing the main app.
         .library(
-            name: "MyApp",
-            targets: ["MyApp"]
+            name: "StreamHistory",
+            targets: ["StreamHistory"]
         ),
     ],
     dependencies: [
         // Generates typed Swift (L10n.helloWorld) from the strings in
         // Sources/<App>/Resources at build time. Config: Sources/<App>/swiftgen.yml.
         .package(url: "https://github.com/SwiftGen/SwiftGenPlugin", from: "6.6.2"),
+        // Reads the zip Spotify sends (my_spotify_data.zip).
+        .package(url: "https://github.com/weichsel/ZIPFoundation", from: "0.9.19"),
     ],
     targets: rustTargets + [
         .target(
-            name: "MyApp",
-            dependencies: hasRust ? ["AppCore"] : [],
+            name: "StreamHistory",
+            dependencies: appDependencies,
             exclude: ["swiftgen.yml"],
             resources: [
                 .process("Resources"),
