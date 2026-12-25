@@ -108,10 +108,32 @@ struct TopItem: Identifiable, Sendable {
     let count: Int
 }
 
+/// One row in History. The id is unique across the whole list, not just its day:
+/// SwiftUI mixes up rows (blank days, songs under the wrong day) when ids repeat.
+struct HistoryRow: Identifiable, Sendable {
+    let id: Int
+    let play: Play
+}
+
 struct DaySection: Identifiable, Sendable {
     let day: Int32
-    let plays: [Play]
+    let rows: [HistoryRow]
     var id: Int32 { day }
+
+    /// Days with the newest first, from plays in time order.
+    static func build(_ plays: [Play], where matches: (Play) -> Bool) -> [DaySection] {
+        var sections: [DaySection] = []
+        var current: [HistoryRow] = []
+        for i in plays.indices.reversed() where matches(plays[i]) {
+            if let day = current.last?.play.day, day != plays[i].day {
+                sections.append(DaySection(day: day, rows: current))
+                current = []
+            }
+            current.append(HistoryRow(id: i, play: plays[i]))
+        }
+        if let day = current.last?.play.day { sections.append(DaySection(day: day, rows: current)) }
+        return sections
+    }
 }
 
 struct Stats: Sendable {

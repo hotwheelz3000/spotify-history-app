@@ -77,4 +77,11 @@ let items = await ImportFolder.settledItems(in: root)
 expect(items.count == 5, "the zip and an unzipped folder are both found, other files aren't")
 let (fromFolder, _) = try Importer.build(from: items.map(\.url), into: nil)
 expect(fromFolder.ts.count == total, "having both doesn't double anything")
+// History rows.
+let days = DaySection.build(lib.plays) { _ in true }
+let rowIDs = days.flatMap { $0.rows.map(\.id) }
+expect(rowIDs.count == total && Set(rowIDs).count == total, "every play is a History row with its own id")
+expect(Set(days.map(\.day)).count == days.count && days.count == report.totalDays, "each day is listed once")
+expect(days.allSatisfy { d in d.rows.allSatisfy { $0.play.day == d.day } }, "every row is under its own day")
+expect(days.map(\.day) == days.map(\.day).sorted(by: >), "newest day first")
 print("All import checks passed.")

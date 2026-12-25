@@ -13,18 +13,17 @@ struct HistoryView: View {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                     ForEach(sections) { section in
                         Section {
-                            ForEach(section.plays.indices, id: \.self) { i in
-                                let play = section.plays[i]
-                                let track = store.track(play)
+                            ForEach(section.rows) { row in
+                                let track = store.track(row.play)
                                 Button {
                                     if let url = SpotifyLink.url(for: track) { openURL(url) }
                                 } label: {
-                                    PlayRow(track: track, play: play)
+                                    PlayRow(track: track, play: row.play)
                                 }
                                 .buttonStyle(.plain)
                             }
                         } header: {
-                            DayHeader(day: section.day, count: section.plays.count)
+                            DayHeader(day: section.day, count: section.rows.count)
                         }
                     }
                 }

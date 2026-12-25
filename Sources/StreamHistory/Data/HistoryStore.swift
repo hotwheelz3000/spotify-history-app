@@ -251,20 +251,7 @@ final class HistoryStore {
         if !words.isEmpty {
             matches = data.searchKeys.map { key in words.allSatisfy { key.contains($0) } }
         }
-        var sections: [DaySection] = []
-        var current: [Play] = []
-        var currentDay: Int32 = -1
-        for p in filtered.reversed() {
-            if let matches, !matches[Int(p.track)] { continue }
-            if p.day != currentDay {
-                if !current.isEmpty { sections.append(DaySection(day: currentDay, plays: current)) }
-                current = []
-                currentDay = p.day
-            }
-            current.append(p)
-        }
-        if !current.isEmpty { sections.append(DaySection(day: currentDay, plays: current)) }
-        return sections
+        return DaySection.build(filtered) { matches?[Int($0.track)] ?? true }
     }
 
     // MARK: Top lists
