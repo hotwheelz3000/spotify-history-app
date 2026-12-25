@@ -127,6 +127,7 @@ struct StatCard: View {
 
 struct SettingsView: View {
     @Environment(HistoryStore.self) private var store
+    @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
     @State private var confirmDelete = false
 
@@ -140,14 +141,29 @@ struct SettingsView: View {
                     Text("Off shows every play. On leaves skipped songs out of every screen, the way Spotify counts a stream.")
                 }
                 Section {
+                    Button {
+                        dismiss()
+                        Task {
+                            // Let this sheet close first, so a message can show.
+                            try? await Task.sleep(for: .milliseconds(700))
+                            await store.checkImportFolder(force: true)
+                        }
+                    } label: {
+                        Label("Import from folder", systemImage: "square.and.arrow.down")
+                    }
+                    Button {
+                        if let link = ImportFolder.filesLink { openURL(link) }
+                    } label: {
+                        Label("Open the Import folder", systemImage: "folder")
+                    }
                     ImportButton {
-                        Label("Import new history", systemImage: "square.and.arrow.down")
+                        Label("Pick a file instead", systemImage: "doc")
                     }
                     if let last = store.lastReport {
                         NavigationLink("Last import") { ReportList(report: last) }
                     }
                 } footer: {
-                    Text("Adds to what's here. Plays you already have aren't added twice.")
+                    Text("Put my_spotify_data.zip in On My iPhone → Stream History → Import, and it's read when you open the app. Imports add to what's here. Plays you already have aren't added twice.")
                 }
                 Section {
                     Button("Delete history", role: .destructive) { confirmDelete = true }

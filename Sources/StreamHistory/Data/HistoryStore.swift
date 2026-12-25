@@ -136,6 +136,32 @@ final class HistoryStore {
         }
     }
 
+    private var checkingFolder = false
+
+    /// Reads what's in the Import folder. By itself (`force` off) it only reads files it
+    /// hasn't read before; the button (`force` on) reads everything there.
+    func checkImportFolder(force: Bool) async {
+        ImportFolder.create()
+        guard !checkingFolder, phase == .ready || phase == .empty else { return }
+        checkingFolder = true
+        defer { checkingFolder = false }
+
+        let done = Set(UserDefaults.standard.stringArray(forKey: "importedMarks") ?? [])
+        if !force, ImportFolder.items().allSatisfy({ done.contains($0.mark) }) { return }
+        let all = await ImportFolder.settledItems()
+        let picked = force ? all : all.filter { !done.contains($0.mark) }
+        guard phase == .ready || phase == .empty else { return }
+        guard !picked.isEmpty else {
+            if force {
+                errorMessage = "The Import folder is empty. In the Files app, put my_spotify_data.zip in "
+                    + "On My iPhone > Stream History > Import."
+            }
+            return
+        }
+        await importFiles(picked.map(\.url))
+        UserDefaults.standard.set(all.map(\.mark), forKey: "importedMarks")
+    }
+
     func importFiles(_ urls: [URL]) async {
         let previous: Phase = phase == .importing ? .empty : phase
         phase = .importing

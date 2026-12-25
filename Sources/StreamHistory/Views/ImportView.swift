@@ -23,6 +23,7 @@ struct ImportButton<Label: View>: View {
 
 struct ImportView: View {
     @Environment(HistoryStore.self) private var store
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(spacing: 22) {
@@ -40,17 +41,25 @@ struct ImportView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     step(1, "On spotify.com, open Account → Privacy settings.")
                     step(2, "Request **Extended streaming history**. Spotify emails it to you, which can take a few weeks.")
-                    step(3, "Tap Import and pick **my_spotify_data.zip**, or all the Streaming_History files inside it.")
+                    step(3, "In the Files app, put **my_spotify_data.zip** in On My iPhone → Stream History → **Import**, then come back here.")
                 }
                 .padding(.horizontal, 28)
 
-                ImportButton {
-                    Text("Import")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
+                VStack(spacing: 14) {
+                    Button {
+                        Task { await store.checkImportFolder(force: true) }
+                    } label: {
+                        Text("Import from folder")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    Button("Open the Import folder") {
+                        if let link = ImportFolder.filesLink { openURL(link) }
+                    }
+                    ImportButton { Text("Pick a file instead") }
                 }
-                .buttonStyle(.borderedProminent)
                 .padding(.horizontal, 28)
                 .padding(.top, 6)
             }

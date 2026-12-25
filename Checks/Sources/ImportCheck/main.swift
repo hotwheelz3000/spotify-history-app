@@ -65,4 +65,16 @@ expect(oldLib.tracks[0].isMusic, "a history saved by the first build still loads
 let mixed = #"{"tracks":[{"name":"A","artist":"B","album":"C","kind":"music"},{"name":"E","artist":"S","album":"","kind":"podcast"}],"ts":[60,120,180],"ms":[5,6,7],"track":[0,1,0],"day":[19700101,19700101,19700101]}"#
 let songs = try JSONDecoder().decode(Library.self, from: Data(mixed.utf8)).songsOnly()
 expect(songs.ts == [60, 180] && songs.ms == [5, 7] && songs.track == [0, 0], "podcasts saved by build 2 are taken out")
+// The Import folder.
+let root = file("folder")
+ImportFolder.create(in: root)
+expect(ImportFolder.items(in: root).isEmpty, "a new Import folder is there and empty")
+let inbox = ImportFolder.folder(in: root)
+try FileManager.default.copyItem(at: file("full.zip"), to: inbox.appending(path: "my_spotify_data.zip"))
+try FileManager.default.copyItem(at: file("loose"), to: inbox.appending(path: "Unzipped"))
+try Data("x".utf8).write(to: inbox.appending(path: "notes.txt"))
+let items = await ImportFolder.settledItems(in: root)
+expect(items.count == 5, "the zip and an unzipped folder are both found, other files aren't")
+let (fromFolder, _) = try Importer.build(from: items.map(\.url), into: nil)
+expect(fromFolder.ts.count == total, "having both doesn't double anything")
 print("All import checks passed.")

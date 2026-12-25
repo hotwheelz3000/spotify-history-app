@@ -6,6 +6,7 @@ enum Theme {
 
 struct ContentView: View {
     @State private var store = HistoryStore()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         @Bindable var store = store
@@ -29,7 +30,13 @@ struct ContentView: View {
         .environment(store)
         .tint(Theme.accent)
         .preferredColorScheme(.dark)
-        .task { await store.load() }
+        .task {
+            await store.load()
+            await store.checkImportFolder(force: false)
+        }
+        .onChange(of: scenePhase) { _, now in
+            if now == .active { Task { await store.checkImportFolder(force: false) } }
+        }
         .sheet(item: $store.report) { ReportView(report: $0) }
         .alert("Couldn't import", isPresented: $store.showError) {
             Button("OK", role: .cancel) {}

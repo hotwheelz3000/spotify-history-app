@@ -1,4 +1,5 @@
-Songs only: podcasts, audiobooks and plays with no title are left out, and any that build 2 imported are removed. Every song play still counts, short ones and music videos too.
+New Import folder. In the Files app, put my_spotify_data.zip in On My iPhone > Stream History > Import, then open the app. It imports by itself.
 
-- The Podcasts list is gone from Top.
-- The import summary shows how many plays were left out for not being songs.
+- Your zip stays in the folder, and each file is only read once by itself.
+- "Import from folder" reads the folder again; "Open the Import folder" takes you there in Files.
+- An unzipped folder works too.
