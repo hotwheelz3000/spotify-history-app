@@ -24,6 +24,8 @@ struct ContentView: View {
                         .tabItem { Label("Top", systemImage: "list.number") }
                     HistoryView()
                         .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
+                    FavoritesView()
+                        .tabItem { Label("Favorites", systemImage: "heart.fill") }
                 }
             }
         }

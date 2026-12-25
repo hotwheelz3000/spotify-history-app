@@ -2,7 +2,6 @@ import SwiftUI
 
 struct HistoryView: View {
     @Environment(HistoryStore.self) private var store
-    @Environment(\.openURL) private var openURL
     @State private var search = ""
     @State private var sections: [DaySection] = []
     @State private var ready = false
@@ -15,12 +14,11 @@ struct HistoryView: View {
                         Section {
                             ForEach(section.plays) { play in
                                 let track = store.track(play)
-                                Button {
-                                    if let url = SpotifyLink.url(for: track) { openURL(url) }
-                                } label: {
+                                NavigationLink(value: Detail.song(Int(play.track))) {
                                     PlayRow(track: track, play: play)
                                 }
                                 .buttonStyle(.plain)
+                                .contextMenu { FavoriteButton(detail: .song(Int(play.track))) }
                             }
                         } header: {
                             DayHeader(day: section.day, count: section.plays.count)
@@ -41,6 +39,7 @@ struct HistoryView: View {
                 }
             }
             .safeAreaInset(edge: .top, spacing: 0) { TopBar() }
+            .detailPages()
             .navigationTitle("History")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always),
@@ -50,7 +49,9 @@ struct HistoryView: View {
                     try? await Task.sleep(for: .milliseconds(250))
                     if Task.isCancelled { return }
                 }
-                sections = store.historySections(search: search)
+                let found = await store.historySections(search: search)
+                if Task.isCancelled { return }
+                sections = found
                 ready = true
             }
         }
@@ -79,6 +80,7 @@ struct DayHeader: View {
 struct PlayRow: View {
     let track: Track
     let play: Play
+    @Environment(HistoryStore.self) private var store
 
     var body: some View {
         HStack(spacing: 12) {
@@ -93,6 +95,7 @@ struct PlayRow: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
+            if store.isFavorite(.song(Int(play.track))) { FavoriteMark() }
             VStack(alignment: .trailing, spacing: 3) {
                 Text(Fmt.time(play.ts))
                     .font(.subheadline.monospacedDigit())

@@ -77,14 +77,39 @@ struct Library: Codable, Sendable {
     }
 }
 
-/// A month, a year, or all time.
+/// A day, a month, a year, or all time.
 struct PeriodFilter: Hashable, Sendable {
     var year: Int?
     var month: Int?
+    /// Day of the month.
+    var day: Int?
+
+    /// The first and last yyyymmdd inside it, or nil for all time.
+    var range: ClosedRange<Int32>? {
+        guard let year else { return nil }
+        guard let month else { return Int32(year * 10_000)...Int32(year * 10_000 + 9_999) }
+        let start = year * 10_000 + month * 100
+        guard let day else { return Int32(start)...Int32(start + 99) }
+        return Int32(start + day)...Int32(start + day)
+    }
+
+    func contains(_ yyyymmdd: Int32) -> Bool { range?.contains(yyyymmdd) ?? true }
+
+    init(year: Int? = nil, month: Int? = nil) {
+        self.year = year
+        self.month = month
+    }
+
+    init(day yyyymmdd: Int32) {
+        year = Int(yyyymmdd) / 10_000
+        month = Int(yyyymmdd) / 100 % 100
+        day = Int(yyyymmdd) % 100
+    }
 
     var title: String {
         guard let year else { return "All time" }
         guard let month else { return String(year) }
+        if let range, day != nil { return Fmt.dayTitle(range.lowerBound) }
         return "\(Fmt.monthName(month)) \(String(year))"
     }
 }
@@ -104,8 +129,10 @@ struct TopItem: Identifiable, Sendable {
     let rank: Int
     let title: String
     let subtitle: String
+    /// Lowercase and without accents, for the search box.
+    let searchKey: String
     let artURI: String?
-    let link: URL?
+    let detail: Detail
     let ms: Int64
     let count: Int
 }

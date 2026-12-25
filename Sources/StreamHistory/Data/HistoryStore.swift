@@ -120,6 +120,31 @@ final class HistoryStore {
 
     func track(_ play: Play) -> Track { data.tracks[Int(play.track)] }
 
+    // MARK: Favorites
+
+    /// Newest first.
+    private(set) var favorites: [String] = UserDefaults.standard.stringArray(forKey: "favorites") ?? []
+
+    func isFavorite(_ detail: Detail) -> Bool {
+        guard !favorites.isEmpty, let key = data.favoriteKey(detail) else { return false }
+        return favorites.contains(key)
+    }
+
+    func toggleFavorite(_ detail: Detail) {
+        guard let key = data.favoriteKey(detail) else { return }
+        if let i = favorites.firstIndex(of: key) {
+            favorites.remove(at: i)
+        } else {
+            favorites.insert(key, at: 0)
+        }
+        UserDefaults.standard.set(favorites, forKey: "favorites")
+    }
+
+    func favoriteItems(_ kind: TopKind) async -> [TopItem] {
+        let keys = favorites
+        return await work(all: true) { $0.favorites(kind, keys: keys, in: $1) }
+    }
+
     // MARK: Loading and importing
 
     func load() async {
@@ -213,17 +238,8 @@ final class HistoryStore {
 
     private func applyFilter() {
         var range = 0..<data.plays.count
-        if let y = filter.year {
-            let lo: Int32
-            let hi: Int32
-            if let m = filter.month {
-                lo = Int32(y * 10_000 + m * 100)
-                hi = lo + 99
-            } else {
-                lo = Int32(y * 10_000)
-                hi = lo + 9_999
-            }
-            range = firstIndex(dayAtLeast: lo)..<firstIndex(dayAtLeast: hi + 1)
+        if let days = filter.range {
+            range = firstIndex(dayAtLeast: days.lowerBound)..<firstIndex(dayAtLeast: days.upperBound + 1)
         }
         let slice = data.plays[range]
         filtered = hideShort ? slice.filter { $0.ms >= 30_000 } : Array(slice)
@@ -233,6 +249,10 @@ final class HistoryStore {
     /// Periods next to the current one, for the ‹ › buttons.
     func neighbor(_ step: Int) -> PeriodFilter? {
         guard let y = filter.year else { return nil }
+        if filter.day != nil, let d = filter.range?.lowerBound {
+            let i = step < 0 ? firstIndex(dayAtLeast: d) - 1 : firstIndex(dayAtLeast: d + 1)
+            return data.plays.indices.contains(i) ? PeriodFilter(day: data.plays[i].day) : nil
+        }
         if let m = filter.month {
             let all = years.flatMap { yy in (monthsByYear[yy] ?? []).map { (yy, $0) } }
             guard let i = all.firstIndex(where: { $0.0 == y && $0.1 == m }),
@@ -243,123 +263,53 @@ final class HistoryStore {
         return PeriodFilter(year: years[i + step])
     }
 
-    // MARK: History
+    // MARK: Working things out, off the main thread
 
-    func historySections(search: String) -> [DaySection] {
-        let words = Prep.fold(search).split(separator: " ").map(String.init)
-        var matches: [Bool]?
-        if !words.isEmpty {
-            matches = data.searchKeys.map { key in words.allSatisfy { key.contains($0) } }
-        }
-        return DaySection.build(filtered) { matches?[Int($0.track)] ?? true }
+    /// The first and last days with plays, for the calendar.
+    var dateRange: ClosedRange<Date>? {
+        guard let first = data.plays.first, let last = data.plays.last else { return nil }
+        return Fmt.date(fromDay: first.day)...Fmt.date(fromDay: last.day)
     }
 
-    // MARK: Top lists
-
-    func top(_ kind: TopKind, by sort: TopSort, limit: Int = 200) -> [TopItem] {
-        let trackCount = data.tracks.count
-        var songMs = [Int64](repeating: 0, count: trackCount)
-        var songCount = [Int](repeating: 0, count: trackCount)
-        for p in filtered {
-            songMs[Int(p.track)] += Int64(p.ms)
-            songCount[Int(p.track)] += 1
-        }
-
-        var ms: [Int64]
-        var count: [Int]
-        var bestTrack: [Int]  // the most played song of each group, for its cover
-        switch kind {
-        case .songs:
-            ms = songMs
-            count = songCount
-            bestTrack = Array(0..<trackCount)
-        case .artists, .albums:
-            let groups = kind == .albums ? data.albums.count : data.artists.count
-            let groupOf = kind == .albums ? data.albumOf : data.artistOf
-            ms = [Int64](repeating: 0, count: groups)
-            count = [Int](repeating: 0, count: groups)
-            bestTrack = [Int](repeating: -1, count: groups)
-            for t in 0..<trackCount where songCount[t] > 0 {
-                let g = Int(groupOf[t])
-                guard g >= 0 else { continue }
-                ms[g] += songMs[t]
-                count[g] += songCount[t]
-                if bestTrack[g] < 0 || songMs[t] > songMs[bestTrack[g]] { bestTrack[g] = t }
-            }
-        }
-
-        let order = ms.indices.filter { count[$0] > 0 }.sorted { a, b in
-            switch sort {
-            case .minutes: return ms[a] != ms[b] ? ms[a] > ms[b] : count[a] > count[b]
-            case .plays: return count[a] != count[b] ? count[a] > count[b] : ms[a] > ms[b]
-            }
-        }
-
-        return order.prefix(limit).enumerated().map { rank, i in
-            let best = bestTrack[i] >= 0 ? data.tracks[bestTrack[i]] : nil
-            let title: String
-            let subtitle: String
-            let link: URL?
-            switch kind {
-            case .songs:
-                let t = data.tracks[i]
-                title = t.name
-                subtitle = t.artist
-                link = SpotifyLink.url(for: t)
-            case .artists:
-                title = data.artists[i]
-                subtitle = best.map { "Top song: \($0.name)" } ?? ""
-                link = SpotifyLink.search(data.artists[i])
-            case .albums:
-                title = data.albums[i].name
-                subtitle = data.albums[i].artist
-                link = SpotifyLink.search(data.albums[i].name + " " + data.albums[i].artist)
-            }
-            return TopItem(
-                id: i, rank: rank + 1, title: title, subtitle: subtitle,
-                artURI: best?.uri, link: link, ms: ms[i], count: count[i])
-        }
+    /// Runs `work` with the history and either the plays in the period, or all of them.
+    private func work<T: Sendable>(
+        all: Bool = false, _ body: @escaping @Sendable (Prepared, [Play]) -> T
+    ) async -> T {
+        let data = data
+        let filtered = filtered
+        let hideShort = hideShort
+        return await Task.detached(priority: .userInitiated) {
+            body(data, all ? data.plays(hideShort: hideShort) : filtered)
+        }.value
     }
 
-    // MARK: Overview
+    func historySections(search: String) async -> [DaySection] {
+        await work { $0.sections($1, search: search) }
+    }
 
-    func stats() -> Stats {
-        var s = Stats()
-        var seenTrack = [Bool](repeating: false, count: data.tracks.count)
-        var seenArtist = [Bool](repeating: false, count: data.artists.count)
-        var day: Int32 = -1
-        var dayMs: Int64 = 0
-        func closeDay() {
-            if day >= 0, dayMs > s.busiestDayMs {
-                s.busiestDayMs = dayMs
-                s.busiestDay = day
-            }
-        }
-        for p in filtered {
-            s.totalMs += Int64(p.ms)
-            let t = Int(p.track)
-            if !seenTrack[t] {
-                seenTrack[t] = true
-                s.songs += 1
-                let a = Int(data.artistOf[t])
-                if !seenArtist[a] {
-                    seenArtist[a] = true
-                    s.artists += 1
-                }
-            }
-            if p.day != day {
-                closeDay()
-                day = p.day
-                dayMs = 0
-            }
-            dayMs += Int64(p.ms)
-        }
-        closeDay()
-        s.plays = filtered.count
-        s.firstTs = filtered.first?.ts
-        s.lastTs = filtered.last?.ts
-        s.topSong = top(.songs, by: .minutes, limit: 1).first
-        s.topArtist = top(.artists, by: .minutes, limit: 1).first
-        return s
+    func top(_ kind: TopKind, by sort: TopSort) async -> [TopItem] {
+        await work { $0.top(kind, by: sort, in: $1) }
+    }
+
+    func stats() async -> Stats {
+        await work { $0.stats($1) }
+    }
+
+    func info(_ detail: Detail) async -> DetailInfo? {
+        await work(all: true) { $0.info(detail, in: $1) }
+    }
+
+    func onThisDay(_ date: Date) async -> [DaySection] {
+        let day = Int(Fmt.dayNumber(date)) % 10_000
+        return await work(all: true) { $0.onThisDay(month: day / 100, day: day % 100, in: $1) }
+    }
+
+    func newFinds() async -> NewFinds {
+        let period = filter
+        return await work(all: true) { $0.newFinds(in: period, all: $1) }
+    }
+
+    func recap(_ year: Int) async -> Recap {
+        await work(all: true) { $0.recap(year, in: $1) }
     }
 }

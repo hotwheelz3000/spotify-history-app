@@ -46,6 +46,12 @@ enum Fmt {
         date(fromDay: day).formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().year())
     }
 
+    /// yyyymmdd for a date on this phone's calendar.
+    static func dayNumber(_ date: Date) -> Int32 {
+        let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
+        return Int32((c.year ?? 0) * 10_000 + (c.month ?? 0) * 100 + (c.day ?? 0))
+    }
+
     static func monthName(_ m: Int) -> String {
         let names = Calendar.current.monthSymbols
         return names.indices.contains(m - 1) ? names[m - 1] : "\(m)"
