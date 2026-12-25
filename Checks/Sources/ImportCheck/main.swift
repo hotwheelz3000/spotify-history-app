@@ -24,12 +24,10 @@ let clock = ContinuousClock()
 let start = clock.now
 let (lib, report) = try Importer.build(from: [file("full.zip")], into: nil)
 print("read \(report.read) plays in \(clock.now - start)")
-expect(report.read == total && report.added == total && lib.ts.count == total, "every play in the zip is kept (\(total))")
+expect(report.read == total && report.added == total && lib.ts.count == total, "every song play in the zip is kept (\(total))")
 expect(report.files.count == 4 && !report.hasProblem, "all 4 files read with no problems")
 expect(lib.ms.contains(0) && lib.ms.contains(1_500), "0 second and short plays are kept")
-for kind in [Track.Kind.podcast, .audiobook, .unknown] {
-    expect(lib.tracks.contains { $0.kind == kind }, "\(kind.rawValue) plays are kept")
-}
+expect(lib.tracks.allSatisfy(\.isMusic) && report.notSongs == 3, "podcasts, audiobooks and untitled plays are left out")
 expect(lib.ts == lib.ts.sorted(), "plays are in time order")
 
 let (again, second) = try Importer.build(from: [file("full.zip")], into: lib)
@@ -63,4 +61,8 @@ expect(message("stub.zip").contains("cut off"), "a zip with nothing readable is 
 let old = #"{"tracks":[{"name":"A","artist":"B","album":"C"}],"ts":[60],"ms":[5],"track":[0],"day":[19700101]}"#
 let oldLib = try JSONDecoder().decode(Library.self, from: Data(old.utf8))
 expect(oldLib.tracks[0].isMusic, "a history saved by the first build still loads")
+// Build 2 also saved podcasts.
+let mixed = #"{"tracks":[{"name":"A","artist":"B","album":"C","kind":"music"},{"name":"E","artist":"S","album":"","kind":"podcast"}],"ts":[60,120,180],"ms":[5,6,7],"track":[0,1,0],"day":[19700101,19700101,19700101]}"#
+let songs = try JSONDecoder().decode(Library.self, from: Data(mixed.utf8)).songsOnly()
+expect(songs.ts == [60, 180] && songs.ms == [5, 7] && songs.track == [0, 0], "podcasts saved by build 2 are taken out")
 print("All import checks passed.")

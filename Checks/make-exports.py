@@ -52,7 +52,7 @@ open(out + "/cut.zip", "wb").write(whole[: int(len(whole) * 0.6)])
 open(out + "/stub.zip", "wb").write(whole[:40])
 open(out + "/page.zip", "w").write("<!doctype html><title>Sign in</title>")
 open(out + "/empty.zip", "w").close()
-open(out + "/total.txt", "w").write(str(sum(map(len, files.values()))))
+open(out + "/total.txt", "w").write(str(sum(map(len, files.values())) - len(extra)))
 odd = [song(1, 5.5), song(2, "x"), dict(song(3, 9), spotify_track_uri=7), dict(song(4, 9), ts=None)]
 open(out + "/odd.json", "w").write(json.dumps(odd))
 open(out + "/StreamingHistory_music_0.json", "w").write(json.dumps(

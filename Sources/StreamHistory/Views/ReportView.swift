@@ -23,10 +23,13 @@ struct ReportList: View {
     var body: some View {
         List {
             Section {
-                LabeledContent("Plays in these files", value: report.read.formatted())
+                LabeledContent("Song plays in these files", value: report.read.formatted())
                 LabeledContent("New plays added", value: report.added.formatted())
                 if report.alreadyHad > 0 {
                     LabeledContent("Already in your history", value: report.alreadyHad.formatted())
+                }
+                if report.notSongs > 0 {
+                    LabeledContent("Podcasts and other, left out", value: report.notSongs.formatted())
                 }
                 LabeledContent("Your history now", value: Fmt.plays(report.totalPlays))
                 LabeledContent("Days with plays", value: report.totalDays.formatted())
@@ -35,7 +38,7 @@ struct ReportList: View {
                     Text("The zip was cut off, so some of your history is missing. Download it again from Spotify's email and import it. The missing plays will be added.")
                         .foregroundStyle(.orange)
                 } else if !report.hasProblem {
-                    Text("Every play in every file was read.")
+                    Text("Every song play in every file was read.")
                 }
             }
             Section("Files") {

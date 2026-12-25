@@ -34,7 +34,7 @@ struct ImportView: View {
                 .font(.largeTitle.bold())
 
             if store.phase == .importing {
-                ProgressView("Reading every play…")
+                ProgressView("Reading every song…")
                     .padding(.top, 8)
             } else {
                 VStack(alignment: .leading, spacing: 12) {

@@ -1,7 +1,8 @@
 import Foundation
 
-/// One song, podcast episode or audiobook chapter (for songs, the same title + artist counts as one song, even across album releases).
+/// One song (same title + artist counts as one song, even across album releases).
 struct Track: Codable, Sendable, Hashable {
+    /// Only music is kept. The others can be in a history saved by build 2.
     enum Kind: String, Codable, Sendable {
         case music, podcast, audiobook
         /// Spotify logged a play but gave no title for it.
@@ -48,7 +49,19 @@ struct Library: Codable, Sendable {
 
     static func load() -> Library? {
         guard let data = try? Data(contentsOf: fileURL) else { return nil }
-        return try? JSONDecoder().decode(Library.self, from: data)
+        return (try? JSONDecoder().decode(Library.self, from: data))?.songsOnly()
+    }
+
+    /// Without the podcasts, audiobooks and untitled plays that build 2 saved.
+    func songsOnly() -> Library {
+        guard tracks.contains(where: { !$0.isMusic }) else { return self }
+        let keep = ts.indices.filter { tracks[Int(track[$0])].isMusic }
+        var songs = self
+        songs.ts = keep.map { ts[$0] }
+        songs.ms = keep.map { ms[$0] }
+        songs.track = keep.map { track[$0] }
+        songs.day = keep.map { day[$0] }
+        return songs
     }
 
     func save() throws {
@@ -75,7 +88,7 @@ struct PeriodFilter: Equatable, Sendable {
 }
 
 enum TopKind: String, CaseIterable, Identifiable, Sendable {
-    case songs = "Songs", artists = "Artists", albums = "Albums", shows = "Podcasts"
+    case songs = "Songs", artists = "Artists", albums = "Albums"
     var id: Self { self }
 }
 

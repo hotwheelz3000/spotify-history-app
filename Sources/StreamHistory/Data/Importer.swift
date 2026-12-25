@@ -89,6 +89,8 @@ struct FileReport: Codable, Sendable, Identifiable {
     var name: String
     var plays = 0
     var unreadable = 0
+    /// Podcasts, audiobooks and plays with no title.
+    var notSongs = 0
     var firstTs: Int64?
     var lastTs: Int64?
     var problem: String?
@@ -104,13 +106,14 @@ struct ImportReport: Codable, Sendable, Identifiable {
     var totalDays = 0
     var cutOff = false
 
+    var notSongs: Int { files.reduce(0) { $0 + $1.notSongs } }
     var alreadyHad: Int { read - added }
     var hasProblem: Bool { cutOff || files.contains { $0.problem != nil || $0.unreadable > 0 } }
 }
 
 enum Importer {
-    /// Adds the picked files to `existing`. Every play is kept: short plays, podcasts,
-    /// audiobooks, videos and plays with no title.
+    /// Adds the picked files to `existing`. Every song play is kept, short ones and
+    /// music videos too. Podcasts, audiobooks and plays with no title are left out.
     static func build(from urls: [URL], into existing: Library?) throws -> (Library, ImportReport) {
         var builder = LibraryBuilder(existing ?? Library())
         var report = ImportReport()
@@ -160,6 +163,10 @@ enum Importer {
         }
         if !whole || !complete { file.problem = "This file is cut off. Later plays are missing." }
         for e in entries {
+            guard e.kind == .music else {
+                file.notSongs += 1
+                continue
+            }
             guard let ts = e.ts.flatMap(parseDate) else {
                 file.unreadable += 1
                 continue

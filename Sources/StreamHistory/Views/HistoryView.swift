@@ -44,7 +44,7 @@ struct HistoryView: View {
             .navigationTitle("History")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always),
-                        prompt: "Songs, artists, albums or podcasts")
+                        prompt: "Songs, artists or albums")
             .task(id: "\(store.filterVersion)|\(search)") {
                 if ready && !search.isEmpty {
                     try? await Task.sleep(for: .milliseconds(250))

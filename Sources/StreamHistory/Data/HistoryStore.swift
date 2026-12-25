@@ -11,8 +11,7 @@ struct Prepared: Sendable {
     var tracks: [Track]
     var plays: [Play]
     var artistOf: [Int32]
-    var artists: [String]  // artists, and podcasts or audiobooks
-    var artistIsMusic: [Bool]
+    var artists: [String]
     var albumOf: [Int32]  // -1 when the export has no album
     var albums: [AlbumKey]
     var searchKeys: [String]
@@ -29,7 +28,6 @@ enum Prep {
         let plays = lib.plays
         var artistIndex: [String: Int32] = [:]
         var artists: [String] = []
-        var artistIsMusic: [Bool] = []
         var albumIndex: [String: Int32] = [:]
         var albums: [AlbumKey] = []
         var artistOf: [Int32] = []
@@ -40,14 +38,13 @@ enum Prep {
         keys.reserveCapacity(lib.tracks.count)
 
         for t in lib.tracks {
-            let ak = (t.isMusic ? "" : "\u{1F}") + t.artist.lowercased()
+            let ak = t.artist.lowercased()
             if let a = artistIndex[ak] {
                 artistOf.append(a)
             } else {
                 let a = Int32(artists.count)
                 artistIndex[ak] = a
                 artists.append(t.artist)
-                artistIsMusic.append(t.isMusic)
                 artistOf.append(a)
             }
             if t.album.isEmpty {
@@ -74,7 +71,6 @@ enum Prep {
         }
         return Prepared(
             tracks: lib.tracks, plays: plays, artistOf: artistOf, artists: artists,
-            artistIsMusic: artistIsMusic,
             albumOf: albumOf, albums: albums, searchKeys: keys,
             years: months.keys.sorted(),
             monthsByYear: months.mapValues { $0.sorted() })
@@ -101,7 +97,7 @@ final class HistoryStore {
     }
 
     private(set) var data = Prepared(
-        tracks: [], plays: [], artistOf: [], artists: [], artistIsMusic: [], albumOf: [], albums: [],
+        tracks: [], plays: [], artistOf: [], artists: [], albumOf: [], albums: [],
         searchKeys: [], years: [], monthsByYear: [:])
     private(set) var filtered: [Play] = []
     /// Bumps whenever `filtered` changes, so screens know to recompute.
@@ -164,7 +160,7 @@ final class HistoryStore {
         report = nil
         lastReport = nil
         data = Prepared(
-            tracks: [], plays: [], artistOf: [], artists: [], artistIsMusic: [], albumOf: [], albums: [],
+            tracks: [], plays: [], artistOf: [], artists: [], albumOf: [], albums: [],
             searchKeys: [], years: [], monthsByYear: [:])
         filter = PeriodFilter()
         applyFilter()
@@ -262,9 +258,9 @@ final class HistoryStore {
         switch kind {
         case .songs:
             ms = songMs
-            count = data.tracks.indices.map { data.tracks[$0].isMusic ? songCount[$0] : 0 }
+            count = songCount
             bestTrack = Array(0..<trackCount)
-        case .artists, .albums, .shows:
+        case .artists, .albums:
             let groups = kind == .albums ? data.albums.count : data.artists.count
             let groupOf = kind == .albums ? data.albumOf : data.artistOf
             ms = [Int64](repeating: 0, count: groups)
@@ -272,8 +268,7 @@ final class HistoryStore {
             bestTrack = [Int](repeating: -1, count: groups)
             for t in 0..<trackCount where songCount[t] > 0 {
                 let g = Int(groupOf[t])
-                guard g >= 0, kind == .albums || data.artistIsMusic[g] == (kind == .artists),
-                      data.tracks[t].kind != .unknown else { continue }
+                guard g >= 0 else { continue }
                 ms[g] += songMs[t]
                 count[g] += songCount[t]
                 if bestTrack[g] < 0 || songMs[t] > songMs[bestTrack[g]] { bestTrack[g] = t }
@@ -301,10 +296,6 @@ final class HistoryStore {
             case .artists:
                 title = data.artists[i]
                 subtitle = best.map { "Top song: \($0.name)" } ?? ""
-                link = SpotifyLink.search(data.artists[i])
-            case .shows:
-                title = data.artists[i]
-                subtitle = best.map { "Top episode: \($0.name)" } ?? ""
                 link = SpotifyLink.search(data.artists[i])
             case .albums:
                 title = data.albums[i].name
@@ -334,7 +325,7 @@ final class HistoryStore {
         for p in filtered {
             s.totalMs += Int64(p.ms)
             let t = Int(p.track)
-            if !seenTrack[t], data.tracks[t].isMusic {
+            if !seenTrack[t] {
                 seenTrack[t] = true
                 s.songs += 1
                 let a = Int(data.artistOf[t])
