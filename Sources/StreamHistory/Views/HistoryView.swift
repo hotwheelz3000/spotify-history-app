@@ -13,8 +13,7 @@ struct HistoryView: View {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                     ForEach(sections) { section in
                         Section {
-                            ForEach(section.plays.indices, id: \.self) { i in
-                                let play = section.plays[i]
+                            ForEach(section.plays) { play in
                                 let track = store.track(play)
                                 Button {
                                     if let url = SpotifyLink.url(for: track) { openURL(url) }
@@ -30,6 +29,7 @@ struct HistoryView: View {
                 }
                 .padding(.bottom, 12)
             }
+            .id(store.filter)  // a new month starts at the top
             .overlay {
                 if ready && sections.isEmpty {
                     if search.isEmpty {

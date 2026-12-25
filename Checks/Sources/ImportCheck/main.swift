@@ -77,4 +77,21 @@ let items = await ImportFolder.settledItems(in: root)
 expect(items.count == 5, "the zip and an unzipped folder are both found, other files aren't")
 let (fromFolder, _) = try Importer.build(from: items.map(\.url), into: nil)
 expect(fromFolder.ts.count == total, "having both doesn't double anything")
+// History rows.
+let all = lib.plays
+let days = DaySection.build(all) { _ in true }
+let ids = days.flatMap { $0.plays.map(\.id) }
+expect(ids.count == total && Set(ids).count == total, "every play is a History row with its own id")
+expect(Set(days.map(\.day)).count == days.count && days.count == report.totalDays, "each day is listed once")
+expect(days.map(\.day) == days.map(\.day).sorted(by: >), "newest day first")
+let cal = Calendar(identifier: .gregorian)
+expect(days.allSatisfy { d in
+    d.plays.allSatisfy {
+        let c = cal.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: TimeInterval($0.ts)))
+        return $0.day == d.day && Int(d.day) == c.year! * 10_000 + c.month! * 100 + c.day!
+    }
+}, "every row is under the date it was played")
+let june = Set(DaySection.build(all.filter { $0.month == 6 }) { _ in true }.flatMap { $0.plays.map(\.id) })
+let july = Set(DaySection.build(all.filter { $0.month == 7 }) { _ in true }.flatMap { $0.plays.map(\.id) })
+expect(!june.isEmpty && !july.isEmpty && june.isDisjoint(with: july), "two months never share row ids")
 print("All import checks passed.")

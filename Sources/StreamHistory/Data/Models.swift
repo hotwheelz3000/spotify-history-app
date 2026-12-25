@@ -21,7 +21,9 @@ struct Track: Codable, Sendable, Hashable {
 }
 
 /// One play from the history.
-struct Play: Sendable, Hashable {
+struct Play: Sendable, Hashable, Identifiable {
+    /// Its place in the whole history, so it stays the same whatever month is showing.
+    var id: Int
     /// When the play ended, in seconds since 1970 (UTC).
     var ts: Int64
     var ms: Int32
@@ -42,7 +44,7 @@ struct Library: Codable, Sendable {
     var day: [Int32] = []
 
     var plays: [Play] {
-        (0..<ts.count).map { Play(ts: ts[$0], ms: ms[$0], track: track[$0], day: day[$0]) }
+        (0..<ts.count).map { Play(id: $0, ts: ts[$0], ms: ms[$0], track: track[$0], day: day[$0]) }
     }
 
     static let fileURL = URL.applicationSupportDirectory.appending(path: "library.json")
@@ -76,7 +78,7 @@ struct Library: Codable, Sendable {
 }
 
 /// A month, a year, or all time.
-struct PeriodFilter: Equatable, Sendable {
+struct PeriodFilter: Hashable, Sendable {
     var year: Int?
     var month: Int?
 
@@ -108,10 +110,27 @@ struct TopItem: Identifiable, Sendable {
     let count: Int
 }
 
+/// One day in History. Rows use the play's own id: SwiftUI mixes up rows (blank days,
+/// songs under the wrong day) when ids repeat between days or months.
 struct DaySection: Identifiable, Sendable {
     let day: Int32
     let plays: [Play]
     var id: Int32 { day }
+
+    /// Days with the newest first, from plays in time order.
+    static func build(_ plays: [Play], where matches: (Play) -> Bool) -> [DaySection] {
+        var sections: [DaySection] = []
+        var current: [Play] = []
+        for play in plays.reversed() where matches(play) {
+            if let day = current.last?.day, day != play.day {
+                sections.append(DaySection(day: day, plays: current))
+                current = []
+            }
+            current.append(play)
+        }
+        if let day = current.last?.day { sections.append(DaySection(day: day, plays: current)) }
+        return sections
+    }
 }
 
 struct Stats: Sendable {
