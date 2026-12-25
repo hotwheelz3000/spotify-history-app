@@ -94,4 +94,37 @@ expect(days.allSatisfy { d in
 let june = Set(DaySection.build(all.filter { $0.month == 6 }) { _ in true }.flatMap { $0.plays.map(\.id) })
 let july = Set(DaySection.build(all.filter { $0.month == 7 }) { _ in true }.flatMap { $0.plays.map(\.id) })
 expect(!june.isEmpty && !july.isEmpty && june.isDisjoint(with: july), "two months never share row ids")
+// Pages worked out from the plays, compared with slow, simple counts.
+let made = Prep.prepare(lib)
+let songCount = Set(all.map(\.track)).count
+let everySong = made.top(.songs, by: .plays, in: all)
+expect(everySong.count == songCount && songCount > 200, "Top lists every song (\(songCount))")
+expect(everySong.reduce(0) { $0 + $1.count } == total, "Top's play counts add up to every play")
+let song = everySong[0].id
+let songInfo = made.info(.song(song), in: all)
+expect(songInfo?.plays == all.filter { Int($0.track) == song }.count
+    && songInfo?.years.reduce(0) { $0 + $1.plays } == songInfo?.plays
+    && songInfo?.days.reduce(0) { $0 + $1.plays.count } == songInfo?.plays, "a song page counts every play")
+let artistPlays = made.artists.indices.reduce(0) { $0 + (made.info(.artist($1), in: all)?.plays ?? 0) }
+expect(artistPlays == total, "artist pages add up to every play")
+expect(made.info(.album(0), in: all)?.artist != nil && made.info(.song(-1), in: all) == nil, "album pages work, missing ones are safe")
+
+let oneDay = days[days.count / 2].day
+expect(PeriodFilter(day: oneDay).range == oneDay...oneDay && all.filter { PeriodFilter(day: oneDay).contains($0.day) }.count
+    == days[days.count / 2].plays.count, "picking a day shows just that day")
+expect(PeriodFilter(year: 2015, month: 6).contains(20150630) && !PeriodFilter(year: 2015, month: 6).contains(20150701), "months end where they should")
+let sameDay = made.onThisDay(month: 3, day: 9, in: all)
+expect(sameDay.count == Set(all.filter { $0.month == 3 && $0.day % 100 == 9 }.map(\.year)).count && !sameDay.isEmpty, "On This Day finds every year")
+
+let march = PeriodFilter(year: 2015, month: 3)
+let before = Set(all.filter { $0.day < 20150301 }.map(\.track))
+let during = Set(all.filter { march.contains($0.day) }.map(\.track))
+let finds = made.newFinds(in: march, all: all)
+expect(Set(finds.songs.map { Int32($0.id) }) == during.subtracting(before), "New finds are only first listens (\(finds.songs.count))")
+expect(finds.songs.allSatisfy { march.contains(Fmt.dayNumber(Date(timeIntervalSince1970: TimeInterval($0.firstTs)))) }, "first listens have the right date")
+let recap = made.recap(2015, in: all)
+expect(recap.stats.plays == all.filter { $0.year == 2015 }.count && recap.songs.count == 5 && recap.artists.count == 5, "the recap covers just its year")
+let keys = [made.favoriteKey(.song(5)), made.favoriteKey(.artist(3)), made.favoriteKey(.song(2))].compactMap { $0 }
+expect(made.favorites(.songs, keys: keys, in: all).map(\.id) == [5, 2] && made.favorites(.artists, keys: keys, in: all).map(\.id) == [3]
+    && made.favorites(.albums, keys: keys, in: all).isEmpty, "favorites list what was picked, in order")
 print("All import checks passed.")

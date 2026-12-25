@@ -2,9 +2,11 @@ import SwiftUI
 
 struct OverviewView: View {
     @Environment(HistoryStore.self) private var store
-    @Environment(\.openURL) private var openURL
     @State private var stats = Stats()
     @State private var showSettings = false
+    @State private var ready = false
+    @State private var finds = NewFinds()
+    @State private var thisDay: [DaySection] = []
 
     var body: some View {
         NavigationStack {
@@ -26,6 +28,17 @@ struct OverviewView: View {
                     }
 
                     VStack(spacing: 0) {
+                        ExploreRow(icon: "calendar.badge.clock", title: "On This Day", detail: thisDayText,
+                                   page: .onThisDay)
+                        Divider().padding(.leading)
+                        ExploreRow(icon: "sparkles", title: "New finds", detail: findsText, page: .newFinds)
+                        Divider().padding(.leading)
+                        ExploreRow(icon: "photo.on.rectangle", title: "Year recap",
+                                   detail: "Your year as an image to save", page: .recap)
+                    }
+                    .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.06)))
+
+                    VStack(spacing: 0) {
                         if let day = stats.busiestDay {
                             infoRow("Busiest day", Fmt.dayTitle(day), detail: Fmt.listening(stats.busiestDayMs))
                             Divider().padding(.leading)
@@ -43,7 +56,7 @@ struct OverviewView: View {
                 .padding()
             }
             .overlay {
-                if stats.plays == 0 {
+                if ready && stats.plays == 0 {
                     ContentUnavailableView("No plays", systemImage: "music.note",
                                            description: Text("Nothing played in \(store.filter.title)."))
                 }
@@ -57,14 +70,34 @@ struct OverviewView: View {
                 }
             }
             .sheet(isPresented: $showSettings) { SettingsView() }
-            .task(id: store.filterVersion) { stats = store.stats() }
+            .explorePages()
+            .task(id: store.filterVersion) {
+                let found = await store.stats()
+                if Task.isCancelled { return }
+                stats = found
+                ready = true
+                let new = await store.newFinds()
+                if Task.isCancelled { return }
+                finds = new
+                thisDay = await store.onThisDay(.now)
+            }
         }
     }
 
+    private var thisDayText: String {
+        let plays = thisDay.reduce(0) { $0 + $1.plays.count }
+        let years = thisDay.count == 1 ? "1 year" : "\(thisDay.count) years"
+        let today = Date.now.formatted(.dateTime.month(.wide).day())
+        return thisDay.isEmpty ? "Nothing on \(today) yet" : "\(today): \(Fmt.plays(plays)) over \(years)"
+    }
+
+    private var findsText: String {
+        guard store.filter.year != nil else { return "First listens in a month or year you pick" }
+        return "\(finds.songs.count.formatted()) songs, \(finds.artists.count.formatted()) artists you hadn't played before"
+    }
+
     private func highlight(_ label: String, item: TopItem, round: Bool) -> some View {
-        Button {
-            if let url = item.link { openURL(url) }
-        } label: {
+        NavigationLink(value: item.detail) {
             HStack(spacing: 14) {
                 ArtView(uri: item.artURI, size: 72, corner: round ? 36 : 8)
                 VStack(alignment: .leading, spacing: 4) {

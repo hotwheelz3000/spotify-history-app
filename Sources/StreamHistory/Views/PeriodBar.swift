@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// ‹ March 2024 › — pick a month, a year or all time.
+/// ‹ March 2024 › — pick a day, a month, a year or all time.
 struct PeriodBar: View {
     @Environment(HistoryStore.self) private var store
+    @State private var pickingDay = false
 
     var body: some View {
         HStack {
@@ -10,6 +11,7 @@ struct PeriodBar: View {
             Spacer()
             Menu {
                 Button("All time") { store.filter = PeriodFilter() }
+                Button("Pick a day…", systemImage: "calendar") { pickingDay = true }
                 ForEach(store.years.reversed(), id: \.self) { y in
                     Menu(String(y)) {
                         Button("All of \(String(y))") { store.filter = PeriodFilter(year: y) }
@@ -32,6 +34,7 @@ struct PeriodBar: View {
             stepButton(1, "chevron.right")
         }
         .padding(.horizontal)
+        .sheet(isPresented: $pickingDay) { DayPicker() }
     }
 
     private func stepButton(_ step: Int, _ icon: String) -> some View {
@@ -44,6 +47,51 @@ struct PeriodBar: View {
                 .frame(width: 36, height: 36)
         }
         .disabled(next == nil)
+        .accessibilityLabel(step < 0 ? "Earlier" : "Later")
+    }
+}
+
+/// A calendar for jumping to one day.
+struct DayPicker: View {
+    @Environment(HistoryStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var date = Date.now
+
+    var body: some View {
+        NavigationStack {
+            VStack {
+                if let range = store.dateRange {
+                    DatePicker("Day", selection: $date, in: range, displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal)
+            .navigationTitle("Pick a day")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Show") {
+                        store.filter = PeriodFilter(day: Fmt.dayNumber(date))
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .preferredColorScheme(.dark)
+        .tint(Theme.accent)
+        .onAppear {
+            let start = store.filter.range.map { Fmt.date(fromDay: clampDay($0.lowerBound)) } ?? .now
+            if let range = store.dateRange { date = min(max(start, range.lowerBound), range.upperBound) }
+        }
+    }
+
+    /// 20240000 (a year) or 20240300 (a month) -> its first real day.
+    private func clampDay(_ day: Int32) -> Int32 {
+        let month = max(day / 100 % 100, 1)
+        return day / 10_000 * 10_000 + month * 100 + max(day % 100, 1)
     }
 }
 
