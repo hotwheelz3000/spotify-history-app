@@ -1,0 +1,66 @@
+import Foundation
+
+// Made-up exports in the shape of a real one, zipped with Python the way Spotify does.
+func expect(_ ok: Bool, _ what: String) {
+    print((ok ? "ok    " : "FAIL  ") + what)
+    if !ok { exit(1) }
+}
+
+let dir = URL(fileURLWithPath: CommandLine.arguments[1])
+func file(_ name: String) -> URL { dir.appending(path: name) }
+func expected(_ name: String) throws -> Int {
+    let text = try String(contentsOf: file(name), encoding: .utf8)
+    return Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? -1
+}
+func message(_ name: String) -> String {
+    do {
+        _ = try Importer.build(from: [file(name)], into: nil)
+        return "no error"
+    } catch { return error.localizedDescription }
+}
+
+let total = try expected("total.txt")
+let clock = ContinuousClock()
+let start = clock.now
+let (lib, report) = try Importer.build(from: [file("full.zip")], into: nil)
+print("read \(report.read) plays in \(clock.now - start)")
+expect(report.read == total && report.added == total && lib.ts.count == total, "every play in the zip is kept (\(total))")
+expect(report.files.count == 4 && !report.hasProblem, "all 4 files read with no problems")
+expect(lib.ms.contains(0) && lib.ms.contains(1_500), "0 second and short plays are kept")
+for kind in [Track.Kind.podcast, .audiobook, .unknown] {
+    expect(lib.tracks.contains { $0.kind == kind }, "\(kind.rawValue) plays are kept")
+}
+expect(lib.ts == lib.ts.sorted(), "plays are in time order")
+
+let (again, second) = try Importer.build(from: [file("full.zip")], into: lib)
+expect(second.added == 0 && again.ts.count == total, "importing the same zip again adds nothing")
+
+let loose = try FileManager.default.contentsOfDirectory(at: file("loose"), includingPropertiesForKeys: nil)
+    .filter { $0.pathExtension == "json" }
+let (fromLoose, _) = try Importer.build(from: loose, into: nil)
+expect(fromLoose.ts.count == total, "the unzipped files give the same plays")
+var oneByOne: Library?
+for url in loose { oneByOne = try Importer.build(from: [url], into: oneByOne).0 }
+print("one by one: \(oneByOne?.ts.count ?? 0)")
+expect(oneByOne?.ts.count == total, "adding the files one at a time gives the same plays")
+
+let (partial, cut) = try Importer.build(from: [file("cut.zip")], into: nil)
+print("cut zip gave \(partial.ts.count) of \(total)")
+expect(cut.cutOff && partial.ts.count > total / 3 && partial.ts.count < total, "a cut-off zip gives what it can")
+let (healed, _) = try Importer.build(from: [file("full.zip")], into: partial)
+expect(healed.ts.count == total, "the full zip then fills in the rest, with no doubles")
+
+let (odd, oddReport) = try Importer.build(from: [file("odd.json")], into: nil)
+expect(odd.ts.count == 3 && oddReport.files[0].unreadable == 1, "odd values don't drop plays; an entry with no date is reported")
+let (basic, _) = try Importer.build(from: [file("StreamingHistory_music_0.json")], into: nil)
+expect(basic.ts.count == 1, "the basic export works")
+
+expect(message("page.zip").contains("web page"), "a web page named .zip is explained")
+expect(message("empty.zip").contains("empty"), "an empty file is explained")
+expect(message("stub.zip").contains("cut off"), "a zip with nothing readable is explained")
+
+// A history saved by version 1.0 has no "kind".
+let old = #"{"tracks":[{"name":"A","artist":"B","album":"C"}],"ts":[60],"ms":[5],"track":[0],"day":[19700101]}"#
+let oldLib = try JSONDecoder().decode(Library.self, from: Data(old.utf8))
+expect(oldLib.tracks[0].isMusic, "a history saved by the first build still loads")
+print("All import checks passed.")

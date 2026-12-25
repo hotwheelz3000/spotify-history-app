@@ -53,17 +53,19 @@ enum Fmt {
 }
 
 enum SpotifyLink {
-    static func trackID(_ uri: String?) -> String? {
-        guard let uri, uri.hasPrefix("spotify:track:") else { return nil }
-        let id = String(uri.dropFirst("spotify:track:".count))
-        return id.isEmpty ? nil : id
+    /// The part of open.spotify.com for a URI: "spotify:track:ID" -> "track/ID".
+    static func path(_ uri: String?) -> String? {
+        guard let parts = uri?.split(separator: ":"), parts.count == 3, parts[0] == "spotify",
+              ["track", "episode", "show"].contains(parts[1]) else { return nil }
+        return "\(parts[1])/\(parts[2])"
     }
 
-    /// Opens the song in the Spotify app (or the web if it isn't installed).
+    /// Opens the song or episode in the Spotify app (or the web if it isn't installed).
     static func url(for track: Track) -> URL? {
-        if let id = trackID(track.uri) {
-            return URL(string: "https://open.spotify.com/track/\(id)")
+        if let path = path(track.uri) {
+            return URL(string: "https://open.spotify.com/\(path)")
         }
+        if track.kind == .unknown { return nil }
         return search(track.name + " " + track.artist)
     }
 

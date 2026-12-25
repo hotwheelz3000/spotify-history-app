@@ -14,3 +14,7 @@ __pycache__/
 # Rust core: written by the Build IPA workflow from rust/, not committed.
 /Sources/AppCore/
 /Sources/AppCoreFFI/
+
+# Checks/ build output
+/Checks/.build
+/Checks/Package.resolved

@@ -34,13 +34,13 @@ struct ImportView: View {
                 .font(.largeTitle.bold())
 
             if store.phase == .importing {
-                ProgressView("Reading your history…")
+                ProgressView("Reading every play…")
                     .padding(.top, 8)
             } else {
                 VStack(alignment: .leading, spacing: 12) {
                     step(1, "On spotify.com, open Account → Privacy settings.")
                     step(2, "Request **Extended streaming history**. Spotify emails it to you, which can take a few weeks.")
-                    step(3, "Tap Import and pick **my_spotify_data.zip**, or the Streaming_History_Audio files inside it.")
+                    step(3, "Tap Import and pick **my_spotify_data.zip**, or all the Streaming_History files inside it.")
                 }
                 .padding(.horizontal, 28)
 

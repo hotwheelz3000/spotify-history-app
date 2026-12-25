@@ -137,14 +137,17 @@ struct SettingsView: View {
                 Section {
                     Toggle("Hide plays under 30 seconds", isOn: $store.hideShort)
                 } footer: {
-                    Text("Skipped songs are left out of every screen, the same way Spotify counts a stream.")
+                    Text("Off shows every play. On leaves skipped songs out of every screen, the way Spotify counts a stream.")
                 }
                 Section {
                     ImportButton {
                         Label("Import new history", systemImage: "square.and.arrow.down")
                     }
+                    if let last = store.lastReport {
+                        NavigationLink("Last import") { ReportList(report: last) }
+                    }
                 } footer: {
-                    Text("Replaces what's here with the files you pick.")
+                    Text("Adds to what's here. Plays you already have aren't added twice.")
                 }
                 Section {
                     Button("Delete history", role: .destructive) { confirmDelete = true }

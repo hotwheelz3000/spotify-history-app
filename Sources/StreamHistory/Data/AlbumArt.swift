@@ -8,12 +8,12 @@ final class ArtImages {
     private let cache = NSCache<NSString, UIImage>()
 
     func cached(_ uri: String?) -> UIImage? {
-        guard let id = SpotifyLink.trackID(uri) else { return nil }
+        guard let id = SpotifyLink.path(uri) else { return nil }
         return cache.object(forKey: id as NSString)
     }
 
     func image(for uri: String?) async -> UIImage? {
-        guard let id = SpotifyLink.trackID(uri) else { return nil }
+        guard let id = SpotifyLink.path(uri) else { return nil }
         if let img = cache.object(forKey: id as NSString) { return img }
         guard let data = await ArtFetcher.shared.data(for: id), let img = UIImage(data: data) else { return nil }
         cache.setObject(img, forKey: id as NSString)
@@ -40,13 +40,19 @@ actor ArtFetcher {
     func data(for id: String) async -> Data? {
         if failed.contains(id) { return nil }
         if let task = inFlight[id] { return await task.value }
-        let file = dir.appending(path: id + ".jpg")
+        let file = dir.appending(path: Self.fileName(id))
         let task = Task<Data?, Never> { await self.fetch(id: id, file: file) }
         inFlight[id] = task
         let result = await task.value
         inFlight[id] = nil
         if result == nil { failed.insert(id) }
         return result
+    }
+
+    /// "track/ID" -> "ID.jpg" (the name covers already saved on the phone have), "episode/ID" -> "episode-ID.jpg".
+    private static func fileName(_ id: String) -> String {
+        let name = id.hasPrefix("track/") ? String(id.dropFirst(6)) : id.replacingOccurrences(of: "/", with: "-")
+        return name + ".jpg"
     }
 
     private func fetch(id: String, file: URL) async -> Data? {
@@ -80,7 +86,7 @@ actor ArtFetcher {
     }
 
     private static func download(id: String) async -> Data? {
-        guard let page = URL(string: "https://open.spotify.com/oembed?url=https://open.spotify.com/track/\(id)") else {
+        guard let page = URL(string: "https://open.spotify.com/oembed?url=https://open.spotify.com/\(id)") else {
             return nil
         }
         do {

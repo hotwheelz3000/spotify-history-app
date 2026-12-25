@@ -30,6 +30,7 @@ struct ContentView: View {
         .tint(Theme.accent)
         .preferredColorScheme(.dark)
         .task { await store.load() }
+        .sheet(item: $store.report) { ReportView(report: $0) }
         .alert("Couldn't import", isPresented: $store.showError) {
             Button("OK", role: .cancel) {}
         } message: {

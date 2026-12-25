@@ -11,7 +11,8 @@ struct Prepared: Sendable {
     var tracks: [Track]
     var plays: [Play]
     var artistOf: [Int32]
-    var artists: [String]
+    var artists: [String]  // artists, and podcasts or audiobooks
+    var artistIsMusic: [Bool]
     var albumOf: [Int32]  // -1 when the export has no album
     var albums: [AlbumKey]
     var searchKeys: [String]
@@ -28,6 +29,7 @@ enum Prep {
         let plays = lib.plays
         var artistIndex: [String: Int32] = [:]
         var artists: [String] = []
+        var artistIsMusic: [Bool] = []
         var albumIndex: [String: Int32] = [:]
         var albums: [AlbumKey] = []
         var artistOf: [Int32] = []
@@ -38,13 +40,14 @@ enum Prep {
         keys.reserveCapacity(lib.tracks.count)
 
         for t in lib.tracks {
-            let ak = t.artist.lowercased()
+            let ak = (t.isMusic ? "" : "\u{1F}") + t.artist.lowercased()
             if let a = artistIndex[ak] {
                 artistOf.append(a)
             } else {
                 let a = Int32(artists.count)
                 artistIndex[ak] = a
                 artists.append(t.artist)
+                artistIsMusic.append(t.isMusic)
                 artistOf.append(a)
             }
             if t.album.isEmpty {
@@ -71,6 +74,7 @@ enum Prep {
         }
         return Prepared(
             tracks: lib.tracks, plays: plays, artistOf: artistOf, artists: artists,
+            artistIsMusic: artistIsMusic,
             albumOf: albumOf, albums: albums, searchKeys: keys,
             years: months.keys.sorted(),
             monthsByYear: months.mapValues { $0.sorted() })
@@ -89,8 +93,15 @@ final class HistoryStore {
         set { if !newValue { errorMessage = nil } }
     }
 
+    /// The summary shown right after an import.
+    var report: ImportReport?
+    /// The last import's summary, for Settings.
+    private(set) var lastReport: ImportReport? = nil {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(lastReport), forKey: "lastReport") }
+    }
+
     private(set) var data = Prepared(
-        tracks: [], plays: [], artistOf: [], artists: [], albumOf: [], albums: [],
+        tracks: [], plays: [], artistOf: [], artists: [], artistIsMusic: [], albumOf: [], albums: [],
         searchKeys: [], years: [], monthsByYear: [:])
     private(set) var filtered: [Play] = []
     /// Bumps whenever `filtered` changes, so screens know to recompute.
@@ -100,9 +111,9 @@ final class HistoryStore {
         didSet { if filter != oldValue { applyFilter() } }
     }
 
-    var hideShort: Bool = UserDefaults.standard.object(forKey: "hideShort") as? Bool ?? true {
+    var hideShort: Bool = UserDefaults.standard.object(forKey: "hideShortPlays") as? Bool ?? false {
         didSet {
-            UserDefaults.standard.set(hideShort, forKey: "hideShort")
+            UserDefaults.standard.set(hideShort, forKey: "hideShortPlays")
             applyFilter()
         }
     }
@@ -116,6 +127,9 @@ final class HistoryStore {
     // MARK: Loading and importing
 
     func load() async {
+        if let saved = UserDefaults.standard.data(forKey: "lastReport") {
+            lastReport = try? JSONDecoder().decode(ImportReport.self, from: saved)
+        }
         let prepared = await Task.detached(priority: .userInitiated) {
             Library.load().map(Prep.prepare)
         }.value
@@ -130,13 +144,15 @@ final class HistoryStore {
         let previous: Phase = phase == .importing ? .empty : phase
         phase = .importing
         do {
-            let prepared = try await Task.detached(priority: .userInitiated) {
-                let lib = try Importer.build(from: urls)
+            let (prepared, summary) = try await Task.detached(priority: .userInitiated) {
+                let (lib, summary) = try Importer.build(from: urls, into: Library.load())
                 try lib.save()
-                return Prep.prepare(lib)
+                return (Prep.prepare(lib), summary)
             }.value
             filter = PeriodFilter()
             install(prepared)
+            lastReport = summary
+            report = summary
         } catch {
             errorMessage = error.localizedDescription
             phase = previous
@@ -145,8 +161,10 @@ final class HistoryStore {
 
     func deleteAll() {
         Library.delete()
+        report = nil
+        lastReport = nil
         data = Prepared(
-            tracks: [], plays: [], artistOf: [], artists: [], albumOf: [], albums: [],
+            tracks: [], plays: [], artistOf: [], artists: [], artistIsMusic: [], albumOf: [], albums: [],
             searchKeys: [], years: [], monthsByYear: [:])
         filter = PeriodFilter()
         applyFilter()
@@ -244,17 +262,18 @@ final class HistoryStore {
         switch kind {
         case .songs:
             ms = songMs
-            count = songCount
+            count = data.tracks.indices.map { data.tracks[$0].isMusic ? songCount[$0] : 0 }
             bestTrack = Array(0..<trackCount)
-        case .artists, .albums:
-            let groups = kind == .artists ? data.artists.count : data.albums.count
-            let groupOf = kind == .artists ? data.artistOf : data.albumOf
+        case .artists, .albums, .shows:
+            let groups = kind == .albums ? data.albums.count : data.artists.count
+            let groupOf = kind == .albums ? data.albumOf : data.artistOf
             ms = [Int64](repeating: 0, count: groups)
             count = [Int](repeating: 0, count: groups)
             bestTrack = [Int](repeating: -1, count: groups)
             for t in 0..<trackCount where songCount[t] > 0 {
                 let g = Int(groupOf[t])
-                guard g >= 0 else { continue }
+                guard g >= 0, kind == .albums || data.artistIsMusic[g] == (kind == .artists),
+                      data.tracks[t].kind != .unknown else { continue }
                 ms[g] += songMs[t]
                 count[g] += songCount[t]
                 if bestTrack[g] < 0 || songMs[t] > songMs[bestTrack[g]] { bestTrack[g] = t }
@@ -282,6 +301,10 @@ final class HistoryStore {
             case .artists:
                 title = data.artists[i]
                 subtitle = best.map { "Top song: \($0.name)" } ?? ""
+                link = SpotifyLink.search(data.artists[i])
+            case .shows:
+                title = data.artists[i]
+                subtitle = best.map { "Top episode: \($0.name)" } ?? ""
                 link = SpotifyLink.search(data.artists[i])
             case .albums:
                 title = data.albums[i].name
@@ -311,7 +334,7 @@ final class HistoryStore {
         for p in filtered {
             s.totalMs += Int64(p.ms)
             let t = Int(p.track)
-            if !seenTrack[t] {
+            if !seenTrack[t], data.tracks[t].isMusic {
                 seenTrack[t] = true
                 s.songs += 1
                 let a = Int(data.artistOf[t])

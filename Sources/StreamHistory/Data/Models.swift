@@ -1,12 +1,22 @@
 import Foundation
 
-/// One song (same title + artist counts as one song, even across album releases).
+/// One song, podcast episode or audiobook chapter (for songs, the same title + artist counts as one song, even across album releases).
 struct Track: Codable, Sendable, Hashable {
+    enum Kind: String, Codable, Sendable {
+        case music, podcast, audiobook
+        /// Spotify logged a play but gave no title for it.
+        case unknown
+    }
+
     var name: String
     var artist: String
     var album: String
     /// spotify:track:ID, when the export has one (the basic export doesn't).
     var uri: String?
+    /// Missing in histories saved by the first version, which only had music.
+    var kind: Kind?
+
+    var isMusic: Bool { (kind ?? .music) == .music }
 }
 
 /// One play from the history.
@@ -65,7 +75,7 @@ struct PeriodFilter: Equatable, Sendable {
 }
 
 enum TopKind: String, CaseIterable, Identifiable, Sendable {
-    case songs = "Songs", artists = "Artists", albums = "Albums"
+    case songs = "Songs", artists = "Artists", albums = "Albums", shows = "Podcasts"
     var id: Self { self }
 }
 
