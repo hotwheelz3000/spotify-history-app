@@ -127,4 +127,24 @@ expect(recap.stats.plays == all.filter { $0.year == 2015 }.count && recap.songs.
 let keys = [made.favoriteKey(.song(5)), made.favoriteKey(.artist(3)), made.favoriteKey(.song(2))].compactMap { $0 }
 expect(made.favorites(.songs, keys: keys, in: all).map(\.id) == [5, 2] && made.favorites(.artists, keys: keys, in: all).map(\.id) == [3]
     && made.favorites(.albums, keys: keys, in: all).isEmpty, "favorites list what was picked, in order")
+// YouTube Music.
+expect(YouTubeMusic.searchURL("Up + Down & é/x? A#1")?.absoluteString
+    == "https://music.youtube.com/search?q=Up%20%2B%20Down%20%26%20%C3%A9%2Fx%3F%20A%231", "YouTube Music searches keep odd characters")
+func row(_ id: String, _ title: String, _ by: String) -> String {
+    func cell(_ t: String) -> String { #"{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"\#(t)"}]}}}"# }
+    return #"{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"\#(id)"},"flexColumns":[\#(cell(title)),\#(cell(by))]}}"#
+}
+let answer = #"{"contents":{"list":[\#(row("a", "Song (Live)", "Band • Album • 3:00")),\#(row("b", "Song", "Other • X • 3:00")),\#(row("c", "Song (feat. Guest)", "Band & Guest • Album • 3:00")),\#(row("d", "Song (Remix)", "Band • Album • 3:00"))]}}"#
+let choices = YouTubeMusic.songs(in: Data(answer.utf8))
+expect(choices.map(\.id) == ["a", "b", "c", "d"], "YouTube Music answers are read in order")
+expect(YouTubeMusic.best(choices, title: "Song - Remastered 2011", artist: "Band")?.id == "c", "the normal version by the right artist is picked")
+expect(YouTubeMusic.best(choices, title: "Song (Live)", artist: "Band")?.id == "a"
+    && YouTubeMusic.best(choices, title: "Song - Remix", artist: "Band")?.id == "d", "a live version or remix is picked when that's what was played")
+expect(YouTubeMusic.best(choices, title: "Else", artist: "Band") == nil, "no match gives a search instead of a wrong song")
+// The real thing. Only printed, since YouTube can refuse GitHub's machines.
+for (title, artist) in [("Vibin", "Wxoda"), ("Seduce You", "Loe Shimmy"), ("WAIT FOR U (feat. Drake & Tems)", "Future"),
+                        ("Risk Assessment", "Gabzy"), ("I LIKE IT (feat. Loe Shimmy)", "BigXthaPlug"), ("Ghost", "Jhené Aiko")] {
+    let match = await YouTubeMusic.find(title: title, artist: artist)
+    print("live  \(title) by \(artist) -> \(match.map { "\($0.id) \($0.title) | \($0.artist)" } ?? "no match")")
+}
 print("All import checks passed.")

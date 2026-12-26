@@ -6,7 +6,7 @@ An iPhone app for reading your Spotify **extended streaming history**. Not made 
 - **Top:** top songs, artists and albums, ranked by minutes or plays, with search
 - **History:** every song play by day (short plays and music videos too, no podcasts or audiobooks) with album art, song title and artist, plus search
 - **Day, month and year picker** on every screen (‹ March 2024 ›), or all time
-- **Song, artist and album pages:** plays, listening time, first and last play, plays by year, every date played, and a button to open it in Spotify
+- **Song, artist and album pages:** plays, listening time, first and last play, plays by year, every date played, and buttons to open it in Spotify or YouTube Music (songs open straight to the match, which is looked up online the first time)
 - **Favorites:** tap the heart on a song, artist or album (or touch and hold it in Top or History) to keep it in the Favorites tab
 - **On This Day:** what you played on today's date in past years
 - **New finds:** songs and artists you first played in the month or year showing
@@ -31,7 +31,7 @@ The basic "Account data" export (`StreamingHistory_music_*.json`) also works, bu
 Latest unsigned IPA (sign it with Signulous, Sideloadly or AltStore):
 
 ```
-https://github.com/hotwheelz3000/spotify-history-app/releases/download/latest/StreamHistory-1.0-6.ipa
+https://github.com/hotwheelz3000/spotify-history-app/releases/download/latest/StreamHistory-1.0-7.ipa
 ```
 
 Each new build of a version has a higher number at the end of the file name. The release page always has the current link.

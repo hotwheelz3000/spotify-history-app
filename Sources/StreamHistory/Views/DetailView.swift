@@ -15,6 +15,7 @@ struct DetailView: View {
     @Environment(\.openURL) private var openURL
     @State private var info: DetailInfo?
     @State private var ready = false
+    @State private var findingSong = false
 
     private var isSong: Bool {
         if case .song = detail { return true }
@@ -62,6 +63,21 @@ struct DetailView: View {
         }
     }
 
+    /// Songs go straight to the match; artists, albums and songs with no match open a search.
+    private func openYouTubeMusic(_ info: DetailInfo) {
+        let search = YouTubeMusic.searchURL("\(info.title) \(info.subtitle)")
+        guard isSong else {
+            if let search { openURL(search) }
+            return
+        }
+        findingSong = true
+        Task {
+            let song = await store.youTubeMusicURL(detail, title: info.title, artist: info.subtitle)
+            findingSong = false
+            if let url = song ?? search { openURL(url) }
+        }
+    }
+
     private func header(_ info: DetailInfo) -> some View {
         Section {
             VStack(spacing: 10) {
@@ -72,11 +88,26 @@ struct DetailView: View {
                 if !info.subtitle.isEmpty {
                     Text(info.subtitle).foregroundStyle(.secondary)
                 }
-                if let link = info.link {
-                    Button("Open in Spotify") { openURL(link) }
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.capsule)
+                HStack(spacing: 10) {
+                    if let link = info.link {
+                        Button("Spotify", systemImage: "arrow.up.right") { openURL(link) }
+                            .accessibilityLabel("Open in Spotify")
+                    }
+                    Button {
+                        openYouTubeMusic(info)
+                    } label: {
+                        if findingSong {
+                            ProgressView()
+                        } else {
+                            Label("YouTube Music", systemImage: "arrow.up.right")
+                        }
+                    }
+                    .disabled(findingSong)
+                    .accessibilityLabel("Open in YouTube Music")
                 }
+                .lineLimit(1)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
             }
             .frame(maxWidth: .infinity)
         }

@@ -145,6 +145,20 @@ final class HistoryStore {
         return await work(all: true) { $0.favorites(kind, keys: keys, in: $1) }
     }
 
+    // MARK: YouTube Music
+
+    /// The song's YouTube Music link. Found once, then remembered.
+    func youTubeMusicURL(_ detail: Detail, title: String, artist: String) async -> URL? {
+        guard let key = data.favoriteKey(detail) else { return nil }
+        let saved = UserDefaults.standard.dictionary(forKey: "youTubeMusic") as? [String: String] ?? [:]
+        if let id = saved[key] { return YouTubeMusic.songURL(id) }
+        guard let match = await YouTubeMusic.find(title: title, artist: artist) else { return nil }
+        var now = UserDefaults.standard.dictionary(forKey: "youTubeMusic") as? [String: String] ?? [:]
+        now[key] = match.id
+        UserDefaults.standard.set(now, forKey: "youTubeMusic")
+        return YouTubeMusic.songURL(match.id)
+    }
+
     // MARK: Loading and importing
 
     func load() async {
