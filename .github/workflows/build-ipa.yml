@@ -1,9 +1,15 @@
 name: Build IPA
 
-# Every branch builds, so compile errors show up before main. Only main
-# publishes the "latest" release; a branch build keeps its IPA as a run
-# artifact. Dependabot branches don't build (they open PRs instead). Pushes
-# that only change docs or Claude skills don't build either.
+# Every branch builds and tests on a Mac, and keeps its IPA as a run artifact.
+# When that commit reaches main, the same tested IPA is published as a release, on
+# Linux, so an update only waits for a Mac once. If main gets a commit that has no
+# finished branch build, it's built and tested on main first.
+#
+# Every build has its own release (v1.0, v1.0-2, v1.0-3...) and old ones stay up.
+#
+# Dependabot branches don't build (they open PRs instead). Pushes that only change
+# docs or Claude skills don't build either. "Run workflow" on main builds on a Mac
+# without publishing, which also refreshes the caches that new branches start from.
 on:
   push:
     branches: ['**', '!dependabot/**']
@@ -13,7 +19,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: write # releases
+  actions: read # the branch build's files
 
 # A newer push to the same branch cancels the older run. Runs on main are never
 # cancelled, so the release is never left half made.
@@ -28,7 +35,36 @@ env:
   HOMEBREW_NO_ENV_HINTS: "1"
 
 jobs:
+  # On main: looks for a finished branch build of this exact commit.
+  find:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.find.outputs.run }}
+    steps:
+      - name: Find the tested build
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY/actions"
+          runs=$(gh api "$api/workflows/build-ipa.yml/runs?head_sha=$GITHUB_SHA&status=success&event=push" \
+            --jq '.workflow_runs[] | select(.head_branch != "main") | .id') || runs=""
+          for run in $runs; do
+            ready=$(gh api "$api/runs/$run/artifacts" \
+              --jq '[.artifacts[] | select(.expired == false) | .name] | index("release-info") != null') || ready=false
+            if [ "$ready" = "true" ]; then
+              echo "run=$run" >> "$GITHUB_OUTPUT"
+              echo "Using the IPA from run $run"
+              exit 0
+            fi
+          done
+          echo "No branch build of this commit, so main builds it."
+
   build:
+    needs: find
+    # Runs on branches (where "find" is skipped), and on main when nothing was found.
+    if: ${{ !cancelled() && needs.find.outputs.run == '' }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -56,6 +92,10 @@ jobs:
           echo "bundle=$bundle" >> "$GITHUB_OUTPUT"
           echo "plist=$plist" >> "$GITHUB_OUTPUT"
           echo "display=${display:-$name}" >> "$GITHUB_OUTPUT"
+          # The Rust steps only run once a Swift file has "import AppCore".
+          rust=false
+          if [ -f rust/Cargo.toml ] && grep -rqE '^[[:space:]]*import AppCore' Sources; then rust=true; fi
+          echo "rust=$rust" >> "$GITHUB_OUTPUT"
 
       # Per https://xtool.sh/documentation/xtooldocs/installation-macos:
       # use the preinstalled Xcode for the iOS SDK + Swift toolchain, then
@@ -90,24 +130,15 @@ jobs:
             spm-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-
             spm-${{ steps.xcode.outputs.version }}-
 
-      # SwiftLint is only needed off main: a fast-forward merge puts on main the
-      # same commit the branch build already linted.
       - name: Install xtool and SwiftLint
-        env:
-          ON_MAIN: ${{ github.ref == 'refs/heads/main' }}
         run: |
-          if [ "$ON_MAIN" = "true" ]; then
-            brew install xtool-org/tap/xtool
-          else
-            brew install xtool-org/tap/xtool swiftlint
-            swiftlint version
-          fi
+          brew install xtool-org/tap/xtool swiftlint
+          swiftlint version
           xtool --help > /dev/null
 
       # Lint before building. SwiftLint errors (force_try, force_cast) stop the run;
       # warnings and swift-format style notes show up as annotations on the run page.
       - name: Lint
-        if: github.ref != 'refs/heads/main'
         run: |
           swiftlint lint --reporter github-actions-logging
           if swift format --version > /dev/null 2>&1; then
@@ -127,15 +158,14 @@ jobs:
       # Runs the app's import code on made-up Spotify exports (Checks/), so a play that
       # gets dropped stops the build.
       - name: Check importing
-        if: github.ref != 'refs/heads/main'
         run: |
           python3 Checks/make-exports.py "$RUNNER_TEMP/exports"
           swift run --package-path Checks ImportCheck "$RUNNER_TEMP/exports"
 
-      # Rust core (rust/), only when the repo has one. Cached, so later builds only
+      # Rust core (rust/), only when the app uses it. Cached, so later builds only
       # recompile what changed.
       - name: Cache Rust build
-        if: hashFiles('rust/Cargo.toml') != ''
+        if: steps.app.outputs.rust == 'true'
         uses: actions/cache@v6
         with:
           path: |
@@ -151,7 +181,7 @@ jobs:
       # Tests and Clippy first (a Rust mistake fails here with a clear error), then
       # the iPhone library and its Swift bindings (Sources/AppCore, Sources/AppCoreFFI).
       - name: Build Rust core
-        if: hashFiles('rust/Cargo.toml') != ''
+        if: steps.app.outputs.rust == 'true'
         working-directory: rust
         env:
           IPHONEOS_DEPLOYMENT_TARGET: "17.0"
@@ -257,6 +287,7 @@ jobs:
           if [ -n "$version" ] && [ "${build:-0}" -gt 1 ]; then file="$file-$build"; fi
           cp -p "xtool/$APP_NAME.ipa" "xtool/$file.ipa"
           echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "tag=v${file#"$APP_NAME-"}" >> "$GITHUB_OUTPUT"
           echo "label=$(TZ=America/Los_Angeles date '+%b %-d, %Y %-I:%M %p')" >> "$GITHUB_OUTPUT"
           echo "Built $file.ipa"
 
@@ -268,29 +299,30 @@ jobs:
 
       # An AltStore-format source (source.json) listing this build, for sideloading
       # apps that can follow a source URL and show updates:
-      #   https://github.com/<owner>/<repo>/releases/download/latest/source.json
+      #   https://github.com/<owner>/<repo>/releases/latest/download/source.json
       # Only useful once the repo is public (private release files need a login).
       - name: Write source.json
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           APP_NAME: ${{ steps.app.outputs.name }}
           APP_DISPLAY: ${{ steps.app.outputs.display }}
           BUNDLE: ${{ steps.app.outputs.bundle }}
           file: ${{ steps.stamp.outputs.file }}
+          tag: ${{ steps.stamp.outputs.tag }}
           version: ${{ steps.info.outputs.version }}
           build: ${{ steps.info.outputs.build }}
         run: |
-          base="https://github.com/$GITHUB_REPOSITORY/releases/download/latest"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag"
+          mkdir -p release-info
           icon=""
           icon_path=$(awk -F': *' '$1 == "iconPath" { print $2 }' xtool.yml | tr -d "\"' \r")
           if [ -n "$icon_path" ] && [ -f "$icon_path" ]; then
-            cp "$icon_path" xtool/AppIcon.png
+            cp "$icon_path" release-info/AppIcon.png
             icon="$base/AppIcon.png"
           fi
           notes=""
           [ -f RELEASE_NOTES.md ] && notes=$(cat RELEASE_NOTES.md)
           size=$(stat -f%z "xtool/$file.ipa")
-          python3 - "$base/$file.ipa" "$size" "$icon" "$notes" > xtool/source.json <<'PY'
+          python3 - "$base/$file.ipa" "$size" "$icon" "$notes" > release-info/source.json <<'PY'
           import json, os, sys, datetime
           url, size, icon, notes = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
           owner = os.environ["GITHUB_REPOSITORY"].split("/")[0]
@@ -317,36 +349,74 @@ jobs:
               "news": [],
           }, indent=2))
           PY
-          cat xtool/source.json
+          cat release-info/source.json
 
-      # Every build of main is also published as the "latest" GitHub Release, so the
-      # IPA has a plain download link (artifacts need a GitHub login). The title has
-      # the version; the notes come from RELEASE_NOTES.md plus the build time. A
-      # release left as a draft is published at the end, so the link always works.
-      - name: Publish as latest release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      # The release's title and notes (RELEASE_NOTES.md plus the build time), kept with
+      # the IPA so publishing doesn't need a Mac.
+      - name: Write release title and notes
         env:
-          GH_TOKEN: ${{ github.token }}
           APP_DISPLAY: ${{ steps.app.outputs.display }}
           file: ${{ steps.stamp.outputs.file }}
+          tag: ${{ steps.stamp.outputs.tag }}
           label: ${{ steps.stamp.outputs.label }}
           version: ${{ steps.info.outputs.version }}
           build: ${{ steps.info.outputs.build }}
         run: |
           title="$APP_DISPLAY${version:+ $version}"
           if [ -n "$version" ] && [ "${build:-0}" -gt 1 ]; then title="$title (build $build)"; fi
+          echo "$title" > release-info/title.txt
+          echo "$tag" > release-info/tag.txt
+          echo "$file" > release-info/file.txt
           {
             if [ -f RELEASE_NOTES.md ]; then cat RELEASE_NOTES.md; echo; fi
             echo "Built from ${GITHUB_SHA::7} on $label (Los Angeles time)."
             echo
-            echo "Download: https://github.com/$GITHUB_REPOSITORY/releases/download/latest/$file.ipa"
-          } > release-notes.txt
-          assets=("xtool/$file.ipa" "xtool/source.json")
-          [ -f xtool/AppIcon.png ] && assets+=("xtool/AppIcon.png")
-          gh release delete latest --yes --cleanup-tag || true
-          gh release create latest "${assets[@]}" \
-            --title "$title" \
-            --notes-file release-notes.txt \
-            --latest
-          gh release edit latest --draft=false
-          echo "IPA: https://github.com/$GITHUB_REPOSITORY/releases/download/latest/$file.ipa"
+            echo "Download: https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$file.ipa"
+          } > release-info/notes.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-info
+          path: release-info
+          if-no-files-found: error
+
+  # Main only: gives the IPA its own release with a plain download link (artifacts
+  # need a GitHub login). Older releases are never removed.
+  publish:
+    needs: [find, build]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      && (needs.find.outputs.run != '' || needs.build.result == 'success') }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Get the tested IPA
+        env:
+          run: ${{ needs.find.outputs.run || github.run_id }}
+        run: |
+          gh run download "$run" --dir files
+          find files -type f
+
+      - name: Publish release
+        run: |
+          info=files/release-info
+          tag=$(cat "$info/tag.txt")
+          title=$(cat "$info/title.txt")
+          file=$(cat "$info/file.txt")
+          assets=("files/$file/$file.ipa" "$info/source.json")
+          [ -f "$info/AppIcon.png" ] && assets+=("$info/AppIcon.png")
+          # A re-run finishes the release it started instead of failing.
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" "${assets[@]}" --clobber
+          else
+            gh release create "$tag" "${assets[@]}" --target "$GITHUB_SHA" \
+              --title "$title" --notes-file "$info/notes.txt" --latest
+          fi
+          gh release edit "$tag" --draft=false --latest
+          # Repos from before every build had its own release: keep the old update feed going.
+          if gh release view latest > /dev/null 2>&1; then
+            gh release upload latest "$info/source.json" --clobber
+          fi
+          echo "IPA: https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$file.ipa"
