@@ -90,7 +90,7 @@ struct DetailView: View {
                 }
                 HStack(spacing: 10) {
                     if let link = info.link {
-                        Button("Spotify", systemImage: "arrow.up.right") { openURL(link) }
+                        Button("Spotify") { openURL(link) }
                             .accessibilityLabel("Open in Spotify")
                     }
                     Button {
@@ -99,7 +99,7 @@ struct DetailView: View {
                         if findingSong {
                             ProgressView()
                         } else {
-                            Label("YouTube Music", systemImage: "arrow.up.right")
+                            Text("YouTube Music")
                         }
                     }
                     .disabled(findingSong)

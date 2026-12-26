@@ -31,7 +31,7 @@ The basic "Account data" export (`StreamingHistory_music_*.json`) also works, bu
 Latest unsigned IPA (sign it with Signulous, Sideloadly or AltStore):
 
 ```
-https://github.com/hotwheelz3000/spotify-history-app/releases/download/latest/StreamHistory-1.0-7.ipa
+https://github.com/hotwheelz3000/spotify-history-app/releases/download/latest/StreamHistory-1.0-8.ipa
 ```
 
 Each new build of a version has a higher number at the end of the file name. The release page always has the current link.
