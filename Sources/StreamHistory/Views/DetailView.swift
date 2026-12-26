@@ -72,11 +72,16 @@ struct DetailView: View {
                 if !info.subtitle.isEmpty {
                     Text(info.subtitle).foregroundStyle(.secondary)
                 }
-                if let link = info.link {
-                    Button("Open in Spotify") { openURL(link) }
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.capsule)
+                Group {
+                    if let link = info.link {
+                        Button("Open in Spotify") { openURL(link) }
+                    }
+                    if let link = YouTubeMusicLink.search("\(info.title) \(info.subtitle)") {
+                        Button("Open in YouTube Music") { openURL(link) }
+                    }
                 }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
             }
             .frame(maxWidth: .infinity)
         }

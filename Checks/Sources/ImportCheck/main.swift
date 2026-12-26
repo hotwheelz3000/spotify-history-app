@@ -127,4 +127,6 @@ expect(recap.stats.plays == all.filter { $0.year == 2015 }.count && recap.songs.
 let keys = [made.favoriteKey(.song(5)), made.favoriteKey(.artist(3)), made.favoriteKey(.song(2))].compactMap { $0 }
 expect(made.favorites(.songs, keys: keys, in: all).map(\.id) == [5, 2] && made.favorites(.artists, keys: keys, in: all).map(\.id) == [3]
     && made.favorites(.albums, keys: keys, in: all).isEmpty, "favorites list what was picked, in order")
+expect(YouTubeMusicLink.search("Up + Down & é/x? A#1")?.absoluteString
+    == "https://music.youtube.com/search?q=Up%20%2B%20Down%20%26%20%C3%A9%2Fx%3F%20A%231", "YouTube Music searches keep odd characters")
 print("All import checks passed.")

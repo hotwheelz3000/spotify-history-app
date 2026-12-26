@@ -81,3 +81,14 @@ enum SpotifyLink {
         return URL(string: "https://open.spotify.com/search/\(q)")
     }
 }
+
+enum YouTubeMusicLink {
+    /// Opens a search in the YouTube Music app (or the web if it isn't installed).
+    /// Spotify's history has no YouTube ids, so it can't go straight to the song.
+    static func search(_ text: String) -> URL? {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&+=#?/")
+        guard let q = text.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
+        return URL(string: "https://music.youtube.com/search?q=\(q)")
+    }
+}
