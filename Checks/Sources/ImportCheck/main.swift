@@ -149,11 +149,11 @@ expect(forgot.allSatisfy { f in f.item.count >= 10 && f.lastTs < newest - 6 * 2_
 expect(made.day(oneDay, in: all)?.plays.count == days[days.count / 2].plays.count, "a day page has every play from that day")
 
 // Last.fm.
-let page = #"{"recenttracks":{"track":[{"artist":{"#text":"Band"},"name":"Now","album":{"#text":"X"},"@attr":{"nowplaying":"true"}},{"artist":{"#text":"Band"},"name":"Song é","album":{"#text":"LP"},"date":{"uts":"1700000000","#text":"x"}}],"@attr":{"page":"1","totalPages":"3"}}}"#
+let page = ##"{"recenttracks":{"track":[{"artist":{"#text":"Band"},"name":"Now","album":{"#text":"X"},"@attr":{"nowplaying":"true"}},{"artist":{"#text":"Band"},"name":"Song é","album":{"#text":"LP"},"date":{"uts":"1700000000","#text":"x"}}],"@attr":{"page":"1","totalPages":"3"}}}"##
 let parsed = try LastFM.parse(Data(page.utf8))
 expect(parsed.totalPages == 3 && parsed.scrobbles == [Scrobble(name: "Song é", artist: "Band", album: "LP", start: 1_700_000_000)],
        "Last.fm pages are read; the song playing now is skipped")
-let single = #"{"recenttracks":{"track":{"artist":{"#text":"A"},"name":"One","album":{"#text":""},"date":{"uts":"5"}},"@attr":{"totalPages":"1"}}}"#
+let single = ##"{"recenttracks":{"track":{"artist":{"#text":"A"},"name":"One","album":{"#text":""},"date":{"uts":"5"}},"@attr":{"totalPages":"1"}}}"##
 expect(try LastFM.parse(Data(single.utf8)).scrobbles.count == 1, "a page with one play is read")
 func lastfmError(_ json: String) -> String {
     do { _ = try LastFM.parse(Data(json.utf8), user: "nobody"); return "none" } catch { return error.localizedDescription }
