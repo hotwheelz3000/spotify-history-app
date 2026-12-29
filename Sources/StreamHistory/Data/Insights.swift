@@ -29,6 +29,33 @@ struct DetailInfo: Sendable {
     /// Most played songs, for artists and albums.
     let songs: [TopItem]
     let days: [DaySection]
+    let streak: Streak
+    /// Plays by the hour they started (0 is midnight) and by weekday (0 is Monday).
+    let hours: [Int]
+    let weekdays: [Int]
+}
+
+/// Days in a row with at least one play.
+struct Streak: Sendable, Equatable {
+    var longest = 0
+    /// The last day of the longest streak.
+    var longestEnd: Int32?
+    /// The streak that reaches today or yesterday, or 0.
+    var current = 0
+}
+
+/// A song played a lot that hasn't been played in a long time.
+struct Forgotten: Identifiable, Sendable {
+    let item: TopItem
+    let lastTs: Int64
+    var id: Int { item.id }
+}
+
+/// A day page, opened from a date on a song, artist or album page.
+struct DayLink: Hashable, Sendable {
+    let day: Int32
+    /// The song to mark on the page.
+    var track: Int32?
 }
 
 struct NewFind: Identifiable, Sendable {
@@ -204,7 +231,7 @@ extension Prepared {
 
     // MARK: Song, artist and album pages
 
-    func info(_ detail: Detail, in all: [Play]) -> DetailInfo? {
+    func info(_ detail: Detail, in all: [Play], today: Int32 = Fmt.dayNumber(.now)) -> DetailInfo? {
         let plays: [Play]
         let title: String
         var subtitle = ""
@@ -243,7 +270,89 @@ extension Prepared {
             plays: plays.count, ms: plays.reduce(0) { $0 + Int64($1.ms) }, firstTs: first.ts, lastTs: last.ts,
             years: (first.year...max(first.year, last.year)).map { YearCount(year: $0, plays: perYear[$0] ?? 0) },
             songs: isSong ? [] : songs,
-            days: DaySection.build(plays) { _ in true })
+            days: DaySection.build(plays) { _ in true },
+            streak: Self.streak(plays, today: today),
+            hours: Self.hours(plays),
+            weekdays: Self.weekdays(plays))
+    }
+
+    // MARK: Streaks and the listening clock
+
+    /// Days since 1970 for a yyyymmdd.
+    static func dayOrdinal(_ day: Int32) -> Int64 {
+        Importer.daysFromCivil(Int(day) / 10_000, Int(day) / 100 % 100, Int(day) % 100)
+    }
+
+    static func streak(_ plays: [Play], today: Int32) -> Streak {
+        let days = Set(plays.map { dayOrdinal($0.day) }).sorted()
+        var s = Streak()
+        var run = 0
+        var previous: Int64?
+        for d in days {
+            run = previous == d - 1 ? run + 1 : 1
+            previous = d
+            if run > s.longest {
+                s.longest = run
+                s.longestEnd = Self.dayNumber(ordinal: d)
+            }
+        }
+        if let last = days.last, dayOrdinal(today) - last <= 1 { s.current = run }
+        return s
+    }
+
+    /// yyyymmdd for days since 1970.
+    static func dayNumber(ordinal: Int64) -> Int32 {
+        let z = ordinal + 719_468
+        let era = (z >= 0 ? z : z - 146_096) / 146_097
+        let doe = z - era * 146_097
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+        let mp = (5 * doy + 2) / 153
+        let d = doy - (153 * mp + 2) / 5 + 1
+        let m = mp < 10 ? mp + 3 : mp - 9
+        let y = yoe + era * 400 + (m <= 2 ? 1 : 0)
+        return Int32(y * 10_000 + m * 100 + d)
+    }
+
+    /// Plays by the local hour they started.
+    static func hours(_ plays: [Play], zone: TimeZone = .current) -> [Int] {
+        var counts = [Int](repeating: 0, count: 24)
+        for p in plays {
+            let start = p.ts - Int64(p.ms) / 1000
+            let local = start + Int64(zone.secondsFromGMT(for: Date(timeIntervalSince1970: TimeInterval(start))))
+            counts[Int(((local % 86_400) + 86_400) % 86_400 / 3600)] += 1
+        }
+        return counts
+    }
+
+    /// Plays by weekday, Monday first.
+    static func weekdays(_ plays: [Play]) -> [Int] {
+        var counts = [Int](repeating: 0, count: 7)
+        for p in plays {
+            // 1970-01-01 was a Thursday.
+            counts[Int(((dayOrdinal(p.day) + 3) % 7 + 7) % 7)] += 1
+        }
+        return counts
+    }
+
+    // MARK: Forgotten favorites and day pages
+
+    /// Songs with at least `minPlays` plays and none in the last `months` months before
+    /// the newest play, most played first.
+    func forgotten(in all: [Play], minPlays: Int = 10, months: Int = 6) -> [Forgotten] {
+        guard let newest = all.last?.ts else { return [] }
+        let cutoff = newest - Int64(months) * 2_629_746
+        var last = [Int64](repeating: 0, count: tracks.count)
+        for p in all { last[Int(p.track)] = p.ts }
+        return top(.songs, by: .plays, in: all)
+            .filter { $0.count >= minPlays && last[$0.id] < cutoff }
+            .prefix(300)
+            .map { Forgotten(item: $0, lastTs: last[$0.id]) }
+    }
+
+    /// Everything played on one day, newest first.
+    func day(_ day: Int32, in all: [Play]) -> DaySection? {
+        DaySection.build(all) { $0.day == day }.first
     }
 
     // MARK: New finds and recap

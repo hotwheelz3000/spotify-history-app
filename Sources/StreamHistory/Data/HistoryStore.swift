@@ -159,6 +159,81 @@ final class HistoryStore {
         return YouTubeMusic.songURL(match.id)
     }
 
+    // MARK: Last.fm
+
+    var lastfmUser: String = UserDefaults.standard.string(forKey: "lastfmUser") ?? "" {
+        didSet { UserDefaults.standard.set(lastfmUser, forKey: "lastfmUser") }
+    }
+    var lastfmKey: String = UserDefaults.standard.string(forKey: "lastfmKey") ?? "" {
+        didSet { UserDefaults.standard.set(lastfmKey, forKey: "lastfmKey") }
+    }
+    var lastfmAuto: Bool = UserDefaults.standard.object(forKey: "lastfmAuto") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(lastfmAuto, forKey: "lastfmAuto") }
+    }
+    private(set) var syncing = false
+    /// What the last sync did, or how far along it is, for Settings.
+    private(set) var syncStatus: String?
+    private(set) var lastSync: Date? = UserDefaults.standard.object(forKey: "lastfmLastSync") as? Date {
+        didSet { UserDefaults.standard.set(lastSync, forKey: "lastfmLastSync") }
+    }
+    private var lastAutoTry: Date?
+
+    var lastfmReady: Bool {
+        !lastfmUser.trimmingCharacters(in: .whitespaces).isEmpty
+            && !lastfmKey.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    /// Adds plays scrobbled to Last.fm since the last sync (or since Spotify's export
+    /// ends). By itself (`manual` off) it runs at most every 15 minutes.
+    func syncLastFM(manual: Bool) async {
+        guard phase == .ready, !syncing else { return }
+        guard lastfmReady else {
+            if manual { syncStatus = "Add your Last.fm username and API key first." }
+            return
+        }
+        if !manual {
+            guard lastfmAuto else { return }
+            if let tried = lastAutoTry, Date.now.timeIntervalSince(tried) < 900 { return }
+        }
+        lastAutoTry = .now
+        syncing = true
+        defer { syncing = false }
+        syncStatus = "Checking Last.fm…"
+
+        let user = lastfmUser.trimmingCharacters(in: .whitespaces)
+        let key = lastfmKey.trimmingCharacters(in: .whitespaces)
+        let saved = (UserDefaults.standard.object(forKey: "lastfmNewest") as? NSNumber)?.int64Value
+        let from = (saved ?? data.plays.last?.ts ?? 0) - 3600
+        do {
+            let fetched = try await LastFM.fetch(user: user, key: key, from: from) { [weak self] page, total in
+                guard total > 1 else { return }
+                await self?.setSyncStatus("Getting plays from Last.fm… \(page) of \(total)")
+            }
+            if let newest = fetched.map(\.start).max() {
+                UserDefaults.standard.set(NSNumber(value: max(newest, saved ?? 0)), forKey: "lastfmNewest")
+            }
+            let before = data.plays.count
+            if !fetched.isEmpty {
+                let prepared = try await Task.detached(priority: .userInitiated) { () throws -> Prepared? in
+                    var store = ScrobbleStore.load()
+                    guard store.add(fetched) > 0 else { return nil }
+                    try store.save()
+                    return Library.load().map { Prep.prepare(LastFM.merge(store.items, into: $0)) }
+                }.value
+                if let prepared, phase == .ready { install(prepared) }
+            }
+            lastSync = .now
+            let added = data.plays.count - before
+            syncStatus = added > 0 ? "Added \(Fmt.plays(added))." : "Up to date."
+        } catch {
+            syncStatus = error.localizedDescription
+        }
+    }
+
+    private func setSyncStatus(_ text: String) {
+        if syncing { syncStatus = text }
+    }
+
     // MARK: Loading and importing
 
     func load() async {
@@ -166,7 +241,7 @@ final class HistoryStore {
             lastReport = try? JSONDecoder().decode(ImportReport.self, from: saved)
         }
         let prepared = await Task.detached(priority: .userInitiated) {
-            Library.load().map(Prep.prepare)
+            Library.load().map { Prep.prepare(LastFM.merge(ScrobbleStore.load().items, into: $0)) }
         }.value
         if let prepared {
             install(prepared)
@@ -208,7 +283,7 @@ final class HistoryStore {
             let (prepared, summary) = try await Task.detached(priority: .userInitiated) {
                 let (lib, summary) = try Importer.build(from: urls, into: Library.load())
                 try lib.save()
-                return (Prep.prepare(lib), summary)
+                return (Prep.prepare(LastFM.merge(ScrobbleStore.load().items, into: lib)), summary)
             }.value
             filter = PeriodFilter()
             install(prepared)
@@ -222,6 +297,10 @@ final class HistoryStore {
 
     func deleteAll() {
         Library.delete()
+        ScrobbleStore.delete()
+        UserDefaults.standard.removeObject(forKey: "lastfmNewest")
+        UserDefaults.standard.removeObject(forKey: "lastfmLastSync")
+        syncStatus = nil
         report = nil
         lastReport = nil
         data = Prepared(
@@ -310,7 +389,16 @@ final class HistoryStore {
     }
 
     func info(_ detail: Detail) async -> DetailInfo? {
-        await work(all: true) { $0.info(detail, in: $1) }
+        let today = Fmt.dayNumber(.now)
+        return await work(all: true) { $0.info(detail, in: $1, today: today) }
+    }
+
+    func forgotten() async -> [Forgotten] {
+        await work(all: true) { $0.forgotten(in: $1) }
+    }
+
+    func day(_ day: Int32) async -> DaySection? {
+        await work(all: true) { $0.day(day, in: $1) }
     }
 
     func onThisDay(_ date: Date) async -> [DaySection] {

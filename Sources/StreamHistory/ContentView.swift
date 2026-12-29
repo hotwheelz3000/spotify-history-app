@@ -35,9 +35,15 @@ struct ContentView: View {
         .task {
             await store.load()
             await store.checkImportFolder(force: false)
+            await store.syncLastFM(manual: false)
         }
         .onChange(of: scenePhase) { _, now in
-            if now == .active { Task { await store.checkImportFolder(force: false) } }
+            if now == .active {
+                Task {
+                    await store.checkImportFolder(force: false)
+                    await store.syncLastFM(manual: false)
+                }
+            }
         }
         .sheet(item: $store.report) { ReportView(report: $0) }
         .alert("Couldn't import", isPresented: $store.showError) {

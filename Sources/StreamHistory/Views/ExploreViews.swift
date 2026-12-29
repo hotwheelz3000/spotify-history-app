@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The pages Overview links to.
 enum ExplorePage: Hashable {
-    case onThisDay, newFinds, recap
+    case onThisDay, newFinds, forgotten, recap
 }
 
 extension View {
@@ -12,6 +12,7 @@ extension View {
                 switch page {
                 case .onThisDay: OnThisDayView()
                 case .newFinds: NewFindsView()
+                case .forgotten: ForgottenView()
                 case .recap: RecapView()
                 }
             }
@@ -158,6 +159,48 @@ struct NewFindsView: View {
             let found = await store.newFinds()
             if Task.isCancelled { return }
             finds = found
+            ready = true
+        }
+    }
+}
+
+/// Songs played a lot that haven't come up in six months or more.
+struct ForgottenView: View {
+    @Environment(HistoryStore.self) private var store
+    @State private var songs: [Forgotten] = []
+    @State private var ready = false
+
+    var body: some View {
+        List(songs) { song in
+            NavigationLink(value: song.item.detail) {
+                HStack(spacing: 12) {
+                    ArtView(uri: song.item.artURI, size: 52)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(song.item.title).font(.body.weight(.semibold)).lineLimit(1)
+                        Text(song.item.subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                        Text("Last played \(Fmt.date(song.lastTs))").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    Text(Fmt.plays(song.item.count)).font(.subheadline.monospacedDigit())
+                }
+            }
+            .contextMenu { FavoriteButton(detail: song.item.detail) }
+        }
+        .listStyle(.plain)
+        .overlay {
+            if ready && songs.isEmpty {
+                ContentUnavailableView("Nothing forgotten", systemImage: "arrow.uturn.backward",
+                                       description: Text("Songs you played 10+ times and not in 6 months show up here."))
+            } else if !ready {
+                ProgressView()
+            }
+        }
+        .navigationTitle("Forgotten favorites")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: store.filterVersion) {
+            let found = await store.forgotten()
+            if Task.isCancelled { return }
+            songs = found
             ready = true
         }
     }

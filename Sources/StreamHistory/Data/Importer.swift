@@ -271,7 +271,7 @@ struct LibraryBuilder {
 
     mutating func add(_ e: RawEntry, ts: Int64) {
         read += 1
-        let track = trackID(e)
+        let track = trackID(kind: e.kind, name: e.name, artist: e.artist, album: e.album, uri: e.uri)
         let ms = Int32(clamping: e.ms)
         let key = RowKey(minute: ts / 60, ms: ms, track: track)
         if let n = unmatched[key], n > 0 {
@@ -282,17 +282,26 @@ struct LibraryBuilder {
         added += 1
     }
 
-    private mutating func trackID(_ e: RawEntry) -> Int32 {
-        let key = Self.key(e.kind, e.name, e.artist)
+    /// A play from Last.fm. `LastFM.merge` has already left out the ones that are here.
+    mutating func append(name: String, artist: String, album: String, ts: Int64, ms: Int32) {
+        let track = trackID(kind: .music, name: name, artist: artist, album: album, uri: nil)
+        rows.append(Row(ts: ts, ms: ms, track: track))
+        added += 1
+    }
+
+    private mutating func trackID(
+        kind: Track.Kind, name: String, artist: String, album: String, uri: String?
+    ) -> Int32 {
+        let key = Self.key(kind, name, artist)
         if let existing = index[key] {
             let i = Int(existing)
-            if tracks[i].uri == nil, let uri = e.uri { tracks[i].uri = uri }
-            if tracks[i].album.isEmpty, !e.album.isEmpty { tracks[i].album = e.album }
+            if tracks[i].uri == nil, let uri { tracks[i].uri = uri }
+            if tracks[i].album.isEmpty, !album.isEmpty { tracks[i].album = album }
             return existing
         }
         let id = Int32(tracks.count)
         index[key] = id
-        tracks.append(Track(name: e.name, artist: e.artist, album: e.album, uri: e.uri, kind: e.kind))
+        tracks.append(Track(name: name, artist: artist, album: album, uri: uri, kind: kind))
         return id
     }
 

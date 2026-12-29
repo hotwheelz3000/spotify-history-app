@@ -33,6 +33,15 @@ enum Fmt {
         Date(timeIntervalSince1970: TimeInterval(ts)).formatted(date: .abbreviated, time: .omitted)
     }
 
+    /// "3 days ago", "yesterday"
+    static func ago(_ ts: Int64) -> String {
+        Date(timeIntervalSince1970: TimeInterval(ts)).formatted(.relative(presentation: .named))
+    }
+
+    static func days(_ n: Int) -> String {
+        n == 1 ? "1 day" : "\(n.formatted()) days"
+    }
+
     static func date(fromDay day: Int32) -> Date {
         var c = DateComponents()
         c.year = Int(day) / 10_000

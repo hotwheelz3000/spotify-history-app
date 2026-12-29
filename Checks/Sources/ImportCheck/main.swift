@@ -127,6 +127,59 @@ expect(recap.stats.plays == all.filter { $0.year == 2015 }.count && recap.songs.
 let keys = [made.favoriteKey(.song(5)), made.favoriteKey(.artist(3)), made.favoriteKey(.song(2))].compactMap { $0 }
 expect(made.favorites(.songs, keys: keys, in: all).map(\.id) == [5, 2] && made.favorites(.artists, keys: keys, in: all).map(\.id) == [3]
     && made.favorites(.albums, keys: keys, in: all).isEmpty, "favorites list what was picked, in order")
+// Streaks, the listening clock, forgotten favorites and day pages.
+let tiny = Library(
+    tracks: [Track(name: "A", artist: "B", album: "C", uri: nil, kind: .music)],
+    ts: [1_704_103_200, 1_704_189_600, 1_704_276_000, 1_704_880_800, 1_704_967_200],
+    ms: [60_000, 60_000, 60_000, 60_000, 60_000], track: [0, 0, 0, 0, 0],
+    day: [20240101, 20240102, 20240103, 20240110, 20240111])
+let tinyPlays = tiny.plays
+expect(Prepared.dayNumber(ordinal: Prepared.dayOrdinal(20240229)) == 20240229
+    && Prepared.dayNumber(ordinal: Prepared.dayOrdinal(19991231) + 1) == 20000101, "day numbers count right, leap days too")
+expect(Prepared.streak(tinyPlays, today: 20240112) == Streak(longest: 3, longestEnd: 20240103, current: 2), "streaks: longest 3, still going")
+expect(Prepared.streak(tinyPlays, today: 20240115).current == 0, "a streak ends after a day off")
+expect(Prepared.weekdays(tinyPlays) == [1, 1, 2, 1, 0, 0, 0], "plays land on the right weekday (Jan 1, 2024 was a Monday)")
+expect(Prepared.hours(tinyPlays, zone: TimeZone(identifier: "UTC")!)[9] == 5, "plays land on the hour they started")
+let tinyInfo = Prep.prepare(tiny).info(.song(0), in: tinyPlays, today: 20240112)
+expect(tinyInfo?.streak.longest == 3 && tinyInfo?.hours.reduce(0, +) == 5, "song pages carry streaks and the clock")
+let forgot = made.forgotten(in: all)
+let newest = all.last!.ts
+expect(forgot.allSatisfy { f in f.item.count >= 10 && f.lastTs < newest - 6 * 2_629_746
+    && all.last(where: { Int($0.track) == f.id })?.ts == f.lastTs }, "forgotten favorites: 10+ plays, none in 6 months (\(forgot.count))")
+expect(made.day(oneDay, in: all)?.plays.count == days[days.count / 2].plays.count, "a day page has every play from that day")
+
+// Last.fm.
+let page = #"{"recenttracks":{"track":[{"artist":{"#text":"Band"},"name":"Now","album":{"#text":"X"},"@attr":{"nowplaying":"true"}},{"artist":{"#text":"Band"},"name":"Song é","album":{"#text":"LP"},"date":{"uts":"1700000000","#text":"x"}}],"@attr":{"page":"1","totalPages":"3"}}}"#
+let parsed = try LastFM.parse(Data(page.utf8))
+expect(parsed.totalPages == 3 && parsed.scrobbles == [Scrobble(name: "Song é", artist: "Band", album: "LP", start: 1_700_000_000)],
+       "Last.fm pages are read; the song playing now is skipped")
+let single = #"{"recenttracks":{"track":{"artist":{"#text":"A"},"name":"One","album":{"#text":""},"date":{"uts":"5"}},"@attr":{"totalPages":"1"}}}"#
+expect(try LastFM.parse(Data(single.utf8)).scrobbles.count == 1, "a page with one play is read")
+func lastfmError(_ json: String) -> String {
+    do { _ = try LastFM.parse(Data(json.utf8), user: "nobody"); return "none" } catch { return error.localizedDescription }
+}
+expect(lastfmError(#"{"error":10,"message":"Invalid API key"}"#).contains("API key")
+    && lastfmError(#"{"error":6,"message":"User not found"}"#).contains("nobody"), "Last.fm errors are explained")
+expect(LastFM.url(user: "me", key: "k", from: 9, page: 2)?.absoluteString.contains("from=9&page=2") == true, "the Last.fm address asks for the right page")
+
+// Plays Spotify already has (same song, started within 2 minutes) aren't added; later ones are.
+let tail = all.suffix(400).filter { $0.ms >= 30_000 }
+let echoes = tail.map { p in
+    let t = lib.tracks[Int(p.track)]
+    return Scrobble(name: t.name.uppercased(), artist: t.artist, album: t.album, start: p.ts - Int64(p.ms) / 1000 + 40)
+}
+let known = lib.tracks[Int(tail[tail.startIndex].track)]
+let later = (1...25).map { Scrobble(name: known.name, artist: known.artist, album: known.album, start: newest + Int64($0) * 600) }
+    + [Scrobble(name: "Brand New", artist: "Someone", album: "", start: newest + 99_999)]
+let mixedIn = LastFM.merge(echoes + later, into: lib)
+expect(!echoes.isEmpty && mixedIn.ts.count == lib.ts.count + later.count, "Last.fm plays already in the export aren't added twice (\(echoes.count) skipped)")
+expect(mixedIn.ts == mixedIn.ts.sorted() && mixedIn.tracks.count == lib.tracks.count + 1, "they go in time order, matched to songs already there")
+expect(mixedIn.ms.last == LastFM.usualLength && mixedIn.ms[mixedIn.ms.count - 2] == 180_000, "listening time is the song's usual length")
+expect(LastFM.merge(later, into: mixedIn).ts.count == mixedIn.ts.count, "syncing the same plays again adds nothing")
+var scrobbleStore = ScrobbleStore()
+expect(scrobbleStore.add(later) == later.count && scrobbleStore.add(later) == 0, "the Last.fm store keeps each play once")
+expect(LastFM.merge([], into: lib).ts == lib.ts, "with no Last.fm plays nothing changes")
+
 // YouTube Music.
 expect(YouTubeMusic.searchURL("Up + Down & é/x? A#1")?.absoluteString
     == "https://music.youtube.com/search?q=Up%20%2B%20Down%20%26%20%C3%A9%2Fx%3F%20A%231", "YouTube Music searches keep odd characters")

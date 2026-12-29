@@ -6,10 +6,12 @@ An iPhone app for reading your Spotify **extended streaming history**. Not made 
 - **Top:** top songs, artists and albums, ranked by minutes or plays, with search
 - **History:** every song play by day (short plays and music videos too, no podcasts or audiobooks) with album art, song title and artist, plus search
 - **Day, month and year picker** on every screen (‹ March 2024 ›), or all time
-- **Song, artist and album pages:** plays, listening time, first and last play, plays by year, every date played, and buttons to open it in Spotify or YouTube Music (songs open straight to the match, which is looked up online the first time)
+- **Song, artist and album pages:** plays, listening time, first and last play, longest and current streak, plays by year, when you play it (by hour and weekday), every date played (filter by year, tap a date to see everything you played that day), and buttons to open it in Spotify or YouTube Music (songs open straight to the match, which is looked up online the first time)
 - **Favorites:** tap the heart on a song, artist or album (or touch and hold it in Top or History) to keep it in the Favorites tab
 - **On This Day:** what you played on today's date in past years
 - **New finds:** songs and artists you first played in the month or year showing
+- **Forgotten favorites:** songs you played 10+ times and haven't played in 6 months or more
+- **Last.fm sync:** adds plays scrobbled after your Spotify export ends, each time you open the app
 - **Year recap:** a year's top songs, artists and hours as an image to save or share
 - **Import summary:** the dates and plays found in each file, and anything that couldn't be read
 
@@ -23,6 +25,15 @@ Your history is read and kept on the phone. Album covers come from Spotify's pub
 4. Open the app. It reads anything new in the folder by itself, and leaves your files where they are. **Import from folder** reads the folder again, and **Pick a file instead** opens the file picker.
 
 Importing adds to what's already there, and plays you already have aren't added twice. If the zip was cut off, the app reads what it can and says so. To leave out skipped songs, turn on **Hide plays under 30 seconds** in Settings.
+
+## Keep it current with Last.fm
+
+If your Spotify scrobbles to Last.fm, open **Settings → Last.fm**, enter your username and your API key (find or make one at last.fm/api/accounts), and tap **Sync now**. After that it syncs whenever you open the app (at most every 15 minutes).
+
+- Plays already in your Spotify export aren't added twice: the same song starting within two minutes counts as the same play. A newer export takes over where they overlap.
+- Plays scrobbled from other apps come in too.
+- Last.fm doesn't log skips or play length, so listening time for these plays is the song's usual length.
+- The key stays on your phone. It isn't in this repo.
 
 The basic "Account data" export (`StreamingHistory_music_*.json`) also works, but it has no album names or covers.
 

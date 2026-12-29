@@ -33,6 +33,9 @@ struct OverviewView: View {
                         Divider().padding(.leading)
                         ExploreRow(icon: "sparkles", title: "New finds", detail: findsText, page: .newFinds)
                         Divider().padding(.leading)
+                        ExploreRow(icon: "arrow.uturn.backward", title: "Forgotten favorites",
+                                   detail: "Songs you loved and haven't played in 6+ months", page: .forgotten)
+                        Divider().padding(.leading)
                         ExploreRow(icon: "photo.on.rectangle", title: "Year recap",
                                    detail: "Your year as an image to save", page: .recap)
                     }
@@ -199,6 +202,42 @@ struct SettingsView: View {
                     Text("Put my_spotify_data.zip in On My iPhone → Stream History → Import, and it's read when you open the app. Imports add to what's here. Plays you already have aren't added twice.")
                 }
                 Section {
+                    TextField("Username", text: $store.lastfmUser)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .textContentType(.username)
+                    TextField("API key", text: $store.lastfmKey)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.body.monospaced())
+                    Toggle("Sync when the app opens", isOn: $store.lastfmAuto)
+                    Button {
+                        Task { await store.syncLastFM(manual: true) }
+                    } label: {
+                        HStack {
+                            Label("Sync now", systemImage: "arrow.triangle.2.circlepath")
+                            Spacer()
+                            if store.syncing { ProgressView() }
+                        }
+                    }
+                    .disabled(store.syncing || !store.lastfmReady)
+                    if let status = store.syncStatus {
+                        Text(status).font(.footnote).foregroundStyle(.secondary)
+                    }
+                    if let last = store.lastSync {
+                        LabeledContent("Last synced", value: Fmt.ago(Int64(last.timeIntervalSince1970)))
+                    }
+                    Button {
+                        if let url = URL(string: "https://www.last.fm/api/accounts") { openURL(url) }
+                    } label: {
+                        Label("Find your API key", systemImage: "key")
+                    }
+                } header: {
+                    Text("Last.fm")
+                } footer: {
+                    Text("Adds plays scrobbled to Last.fm after your Spotify export ends, including from other apps. A play that's already in your export isn't added twice, and a newer export takes over where they overlap. Listening time for these plays is each song's usual length, and Last.fm doesn't log skips.")
+                }
+                Section {
                     Button("Delete history", role: .destructive) { confirmDelete = true }
                 }
                 Section {
@@ -212,7 +251,7 @@ struct SettingsView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
-            .confirmationDialog("Delete your imported history from this phone?", isPresented: $confirmDelete,
+            .confirmationDialog("Delete your imported history and Last.fm plays from this phone?", isPresented: $confirmDelete,
                                 titleVisibility: .visible) {
                 Button("Delete history", role: .destructive) {
                     store.deleteAll()

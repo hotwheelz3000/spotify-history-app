@@ -1,1 +1,7 @@
-No changes in the app. Builds are faster now, and every build stays available on the releases page.
+- **Last.fm sync:** add your Last.fm username and API key in Settings, and plays scrobbled after your Spotify export are added each time you open the app. Plays you already have aren't added twice.
+- **Tap a date** on a song, artist or album page to see everything you played that day, with the song marked.
+- **Year filter** for the list of dates on long histories.
+- **Streaks:** your longest run of days playing a song, artist or album, and the current one if it's still going.
+- **Last play** now also says how long ago it was.
+- **When you play it:** plays by hour and by weekday on every song, artist and album page.
+- **Forgotten favorites** on Overview: songs you played 10+ times and haven't played in 6 months.
