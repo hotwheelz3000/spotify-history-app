@@ -194,12 +194,12 @@ func readable(_ c: ThemeColors) -> String? {
 }
 let unreadable = ThemeColors.presets.compactMap { p in readable(p.colors).map { "\(p.name): \($0)" } }
 expect(unreadable.isEmpty, "all 20 themes pass 4.5:1 for text, grey text and text on accents \(unreadable)")
-var odd = ThemeColors.preset("Lime")
+var handPicked = ThemeColors.preset("Lime")
 let picks = ["#FFFFFF", "#000000", "#777777", "#FF0000", "#FFFF00", "#123456", "#E0E0E0", "#3A3A3A"]
 var oddFails: [String] = []
 for bg in picks { for card in picks { for accent in picks {
-    odd.bg = bg; odd.surface = card; odd.accent = accent; odd.accent2 = accent
-    if odd.onAccent.contrast(odd.accentRGB) < 4.5 { oddFails.append("on \(accent)") }
+    handPicked.bg = bg; handPicked.surface = card; handPicked.accent = accent; handPicked.accent2 = accent
+    if handPicked.onAccent.contrast(handPicked.accentRGB) < 4.5 { oddFails.append("on \(accent)") }
 } } }
 expect(oddFails.isEmpty, "hand-picked accents always get readable text on them \(Array(Set(oddFails)).prefix(5))")
 expect(ThemeColors.preset("Paper").isLight && !ThemeColors.preset("Lime").isLight && ThemeColors.preset("Nope") == ThemeColors.presets[0].colors,
