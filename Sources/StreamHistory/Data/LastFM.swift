@@ -12,10 +12,21 @@ struct Scrobble: Codable, Sendable, Hashable {
     var key: String { "\(start)\u{1F}\(name.lowercased())\u{1F}\(artist.lowercased())" }
 }
 
+/// A song's length and cover from Last.fm. Both nil: Last.fm doesn't know it.
+struct LastFMTrack: Codable, Sendable, Equatable {
+    var ms: Int32?
+    var image: String?
+}
+
 /// The Last.fm plays, kept apart from Spotify's files. They're mixed in when the app
 /// loads, so a newer Spotify export always wins where the two overlap.
 struct ScrobbleStore: Codable, Sendable {
     var items: [Scrobble] = []
+    /// Lengths and covers looked up for songs only Last.fm knows, by `LastFM.key`.
+    /// Optional so files saved before it existed still open.
+    var tracks: [String: LastFMTrack]?
+
+    var trackInfo: [String: LastFMTrack] { tracks ?? [:] }
 
     static let fileURL = URL.applicationSupportDirectory.appending(path: "lastfm.json")
 
@@ -68,8 +79,14 @@ enum LastFM {
 
     /// Plays are matched to Spotify's when the same song starts within this many seconds.
     static let sameStart: Int64 = 120
-    /// Listening time for a song only known from Last.fm.
-    static let usualLength: Int32 = 210_000
+    /// The length of a Last.fm play when nobody knows it: shown blank, counts as no time.
+    static let unknownLength: Int32 = -1
+    /// Songs looked up per sync, so a first sync doesn't take ages; the rest come next time.
+    static let lookupsPerSync = 400
+
+    static func key(_ name: String, _ artist: String) -> String {
+        name.lowercased() + "\u{1F}" + artist.lowercased()
+    }
 
     static func url(user: String, key: String, from: Int64, page: Int) -> URL? {
         var c = URLComponents(string: "https://ws.audioscrobbler.com/2.0/")
@@ -128,6 +145,74 @@ enum LastFM {
         return Page(scrobbles: scrobbles, totalPages: max(total, 1))
     }
 
+    static func trackURL(name: String, artist: String, key: String) -> URL? {
+        var c = URLComponents(string: "https://ws.audioscrobbler.com/2.0/")
+        c?.queryItems = [
+            URLQueryItem(name: "method", value: "track.getInfo"),
+            URLQueryItem(name: "artist", value: artist),
+            URLQueryItem(name: "track", value: name),
+            URLQueryItem(name: "autocorrect", value: "1"),
+            URLQueryItem(name: "api_key", value: key),
+            URLQueryItem(name: "format", value: "json"),
+        ]
+        return c?.url
+    }
+
+    /// Last.fm's grey star stands in for a missing cover; it isn't one.
+    static let placeholderCover = "2a96cbd8b46e442fc41c2b86b821562f"
+
+    /// Reads track.getInfo. A song Last.fm doesn't have gives an empty answer, not an error.
+    static func parseTrack(_ data: Data) throws -> LastFMTrack {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw SyncError.other("an answer that couldn't be read.")
+        }
+        if let code = root["error"] as? Int {
+            switch code {
+            case 6: return LastFMTrack()
+            case 10, 26: throw SyncError.badKey
+            case 8, 11, 16, 29: throw SyncError.busy
+            default: throw SyncError.other(root["message"] as? String ?? "error \(code)")
+            }
+        }
+        guard let track = root["track"] as? [String: Any] else { return LastFMTrack() }
+        let ms = Int32(text(track["duration"]) ?? "").flatMap { $0 > 0 ? $0 : nil }
+        let images = (track["album"] as? [String: Any])?["image"] as? [[String: Any]] ?? []
+        let sizes = ["extralarge", "large", "mega", "medium"]
+        let image = sizes.lazy.compactMap { size in
+            images.first { text($0["size"]) == size }.flatMap { text($0["#text"]) }
+        }.first { !$0.isEmpty && !$0.contains(placeholderCover) }
+        return LastFMTrack(ms: ms, image: image?.replacingOccurrences(of: "http://", with: "https://"))
+    }
+
+    static func fetchTrack(name: String, artist: String, key: String) async throws -> LastFMTrack {
+        guard let url = trackURL(name: name, artist: artist, key: key) else { throw SyncError.badKey }
+        let data: Data
+        do {
+            (data, _) = try await URLSession.shared.data(from: url)
+        } catch {
+            throw SyncError.offline
+        }
+        return try parseTrack(data)
+    }
+
+    /// One play of each song that only Last.fm knows and hasn't been looked up, newest first.
+    static func needsLookup(_ store: ScrobbleStore, library: Library?) -> [Scrobble] {
+        var known = Set<String>()
+        if let library {
+            for t in library.tracks where t.uri != nil { known.insert(key(t.name, t.artist)) }
+        }
+        let looked = store.trackInfo
+        var seen = Set<String>()
+        var out: [Scrobble] = []
+        for s in store.items.reversed() {
+            let k = key(s.name, s.artist)
+            guard looked[k] == nil, !known.contains(k), seen.insert(k).inserted else { continue }
+            out.append(s)
+            if out.count >= lookupsPerSync { break }
+        }
+        return out
+    }
+
     private static func text(_ value: Any?) -> String? {
         if let s = value as? String { return s }
         if let n = value as? NSNumber { return n.stringValue }
@@ -163,11 +248,8 @@ enum LastFM {
     /// Spotify's plays with the Last.fm ones mixed in. A Last.fm play of a song that
     /// Spotify's files already have, starting within two minutes, is the same play and
     /// is left out. Listening time for the rest is the song's usual length.
-    static func merge(_ scrobbles: [Scrobble], into lib: Library) -> Library {
+    static func merge(_ scrobbles: [Scrobble], tracks: [String: LastFMTrack] = [:], into lib: Library) -> Library {
         guard !scrobbles.isEmpty else { return lib }
-        func key(_ name: String, _ artist: String) -> String {
-            name.lowercased() + "\u{1F}" + artist.lowercased()
-        }
         let earliest = (scrobbles.map(\.start).min() ?? 0) - 900
         var starts: [String: [Int64]] = [:]
         var lengths: [String: (sum: Int64, count: Int64)] = [:]
@@ -179,16 +261,17 @@ enum LastFM {
                 lengths[k, default: (0, 0)].sum += Int64(ms)
                 lengths[k, default: (0, 0)].count += 1
             }
-            if lib.ts[i] >= earliest { starts[k, default: []].append(lib.ts[i] - Int64(ms) / 1000) }
+            if lib.ts[i] >= earliest { starts[k, default: []].append(lib.ts[i] - Int64(max(ms, 0)) / 1000) }
         }
 
         var builder = LibraryBuilder(lib)
         for s in scrobbles.sorted(by: { $0.start < $1.start }) {
             let k = key(s.name, s.artist)
             if starts[k, default: []].contains(where: { abs($0 - s.start) <= sameStart }) { continue }
-            let ms = lengths[k].map { Int32(clamping: $0.sum / $0.count) } ?? usualLength
+            let info = tracks[k]
+            let ms = lengths[k].map { Int32(clamping: $0.sum / $0.count) } ?? info?.ms ?? unknownLength
             builder.append(name: s.name, artist: s.artist, album: s.album,
-                           ts: s.start + Int64(ms) / 1000, ms: ms)
+                           ts: s.start + Int64(max(ms, 0)) / 1000, ms: ms, cover: info?.image)
             starts[k, default: []].append(s.start)
         }
         return builder.finish()

@@ -283,8 +283,10 @@ struct LibraryBuilder {
     }
 
     /// A play from Last.fm. `LastFM.merge` has already left out the ones that are here.
-    mutating func append(name: String, artist: String, album: String, ts: Int64, ms: Int32) {
-        let track = trackID(kind: .music, name: name, artist: artist, album: album, uri: nil)
+    /// `cover` is Last.fm's picture address for a song Spotify's files don't have; it goes
+    /// where the Spotify address would, and the art loader knows the difference.
+    mutating func append(name: String, artist: String, album: String, ts: Int64, ms: Int32, cover: String? = nil) {
+        let track = trackID(kind: .music, name: name, artist: artist, album: album, uri: cover)
         rows.append(Row(ts: ts, ms: ms, track: track))
         added += 1
     }

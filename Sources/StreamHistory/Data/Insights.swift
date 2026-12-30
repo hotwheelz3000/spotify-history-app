@@ -81,7 +81,7 @@ extension Prepared {
 
     /// Every play, or only the ones 30 seconds and up.
     func plays(hideShort: Bool) -> [Play] {
-        hideShort ? plays.filter { $0.ms >= 30_000 } : plays
+        hideShort ? plays.filter { $0.ms >= 30_000 || $0.ms == LastFM.unknownLength } : plays
     }
 
     // MARK: Top lists

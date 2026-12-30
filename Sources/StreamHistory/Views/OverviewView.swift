@@ -265,7 +265,7 @@ struct SettingsView: View {
                         HStack {
                             Label("Theme", systemImage: "paintpalette")
                             Spacer()
-                            Text(ThemeStore.shared.custom == nil ? ThemeStore.shared.name : "Your own colors")
+                            Text(ThemeStore.shared.label)
                                 .foregroundStyle(Theme.muted)
                         }
                     }
@@ -337,7 +337,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Last.fm")
                 } footer: {
-                    Text("Adds plays scrobbled to Last.fm after your Spotify export ends, including from other apps. A play that's already in your export isn't added twice, and a newer export takes over where they overlap. Listening time for these plays is each song's usual length, and Last.fm doesn't log skips.")
+                    Text("Adds plays scrobbled to Last.fm after your Spotify export ends, including from other apps. A play that's already in your export isn't added twice, and a newer export takes over where they overlap. Lengths and covers for songs Spotify's files don't have come from Last.fm; when it has no length, the time is left blank. Last.fm doesn't log skips.")
                 }
                 .listRowBackground(Theme.surface)
                 Section {

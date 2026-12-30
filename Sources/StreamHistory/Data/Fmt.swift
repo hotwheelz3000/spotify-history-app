@@ -2,7 +2,9 @@ import Foundation
 
 enum Fmt {
     /// "3:21"
+    /// "3:42", or "" when the length isn't known (some Last.fm plays).
     static func duration(_ ms: Int32) -> String {
+        guard ms >= 0 else { return "" }
         let s = Int(ms) / 1000
         return String(format: "%d:%02d", s / 60, s % 60)
     }

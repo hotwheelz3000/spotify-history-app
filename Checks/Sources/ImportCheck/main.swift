@@ -174,7 +174,20 @@ let later = (1...25).map { Scrobble(name: known.name, artist: known.artist, albu
 let mixedIn = LastFM.merge(echoes + later, into: lib)
 expect(!echoes.isEmpty && mixedIn.ts.count == lib.ts.count + later.count, "Last.fm plays already in the export aren't added twice (\(echoes.count) skipped)")
 expect(mixedIn.ts == mixedIn.ts.sorted() && mixedIn.tracks.count == lib.tracks.count + 1, "they go in time order, matched to songs already there")
-expect(mixedIn.ms.last == LastFM.usualLength && mixedIn.ms[mixedIn.ms.count - 2] == 180_000, "listening time is the song's usual length")
+expect(mixedIn.ms.last == LastFM.unknownLength && mixedIn.ms[mixedIn.ms.count - 2] == 180_000,
+       "a song Spotify has keeps its real length; an unknown one is left blank")
+expect(Fmt.duration(LastFM.unknownLength) == "" && Fmt.duration(185_000) == "3:05", "a blank length shows nothing")
+let withInfo = LastFM.merge(echoes + later, tracks: [LastFM.key("Brand New", "Someone"): LastFMTrack(ms: 201_000, image: "https://x/c.png")], into: lib)
+expect(withInfo.ms.last == 201_000 && withInfo.tracks.last?.uri == "https://x/c.png", "Last.fm's length and cover are used for a song only it knows")
+let trackJSON = ##"{"track":{"name":"Brand New","duration":"201000","album":{"image":[{"#text":"http://img/s.png","size":"small"},{"#text":"http://img/xl.png","size":"extralarge"}]}}}"##
+expect(try LastFM.parseTrack(Data(trackJSON.utf8)) == LastFMTrack(ms: 201_000, image: "https://img/xl.png"), "track info: length and the big cover, over https")
+let starJSON = ##"{"track":{"duration":"0","album":{"image":[{"#text":"https://img/2a96cbd8b46e442fc41c2b86b821562f.png","size":"extralarge"}]}}}"##
+expect(try LastFM.parseTrack(Data(starJSON.utf8)) == LastFMTrack(), "no length and Last.fm's grey star mean unknown")
+expect(try LastFM.parseTrack(Data(##"{"error":6,"message":"Track not found"}"##.utf8)) == LastFMTrack(), "a song Last.fm doesn't have isn't an error")
+var lookupStore = ScrobbleStore(items: later)
+expect(LastFM.needsLookup(lookupStore, library: lib).map(\.name) == ["Brand New"], "only songs Spotify's files don't have get looked up, once each")
+lookupStore.tracks = [LastFM.key("Brand New", "Someone"): LastFMTrack()]
+expect(LastFM.needsLookup(lookupStore, library: lib).isEmpty, "a song already looked up isn't looked up again")
 expect(LastFM.merge(later, into: mixedIn).ts.count == mixedIn.ts.count, "syncing the same plays again adds nothing")
 var scrobbleStore = ScrobbleStore()
 expect(scrobbleStore.add(later) == later.count && scrobbleStore.add(later) == 0, "the Last.fm store keeps each play once")

@@ -105,24 +105,26 @@ struct DetailView: View {
                         Text(info.subtitle).font(.app(14)).foregroundStyle(Theme.muted)
                     }
                 }
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
+                    if let link = info.link {
+                        Button("Spotify") { openURL(link) }
+                            .accessibilityLabel("Open in Spotify")
+                    }
                     Button {
                         openYouTubeMusic(info)
                     } label: {
                         if findingSong {
-                            ProgressView().controlSize(.small)
+                            ProgressView()
                         } else {
                             Text("YouTube Music")
                         }
                     }
-                    .buttonStyle(PillButtonStyle())
                     .disabled(findingSong)
                     .accessibilityLabel("Open in YouTube Music")
-                    Spacer(minLength: 0)
-                    if let link = info.link {
-                        PlayCircle(label: isSong ? "Play in Spotify" : "Open in Spotify") { openURL(link) }
-                    }
                 }
+                .lineLimit(1)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
             }
             .padding(.vertical, 8)
         }

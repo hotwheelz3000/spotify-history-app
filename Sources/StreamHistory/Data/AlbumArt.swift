@@ -8,11 +8,18 @@ final class ArtImages {
     private let cache = NSCache<NSString, UIImage>()
 
     func cached(_ uri: String?) -> UIImage? {
+        if let uri, uri.hasPrefix("https://") { return cache.object(forKey: uri as NSString) }
         guard let id = SpotifyLink.path(uri) else { return nil }
         return cache.object(forKey: id as NSString)
     }
 
     func image(for uri: String?) async -> UIImage? {
+        if let uri, uri.hasPrefix("https://"), let url = URL(string: uri) {
+            if let img = cache.object(forKey: uri as NSString) { return img }
+            guard let (data, _) = try? await URLSession.shared.data(from: url), let img = UIImage(data: data) else { return nil }
+            cache.setObject(img, forKey: uri as NSString)
+            return img
+        }
         guard let id = SpotifyLink.path(uri) else { return nil }
         if let img = cache.object(forKey: id as NSString) { return img }
         guard let data = await ArtFetcher.shared.data(for: id), let img = UIImage(data: data) else { return nil }

@@ -213,18 +213,42 @@ final class HistoryStore {
                 UserDefaults.standard.set(NSNumber(value: max(newest, saved ?? 0)), forKey: "lastfmNewest")
             }
             let before = data.plays.count
-            if !fetched.isEmpty {
+            // Save the new plays, then list songs only Last.fm knows that still need a length and cover.
+            let (addedNew, needed) = try await Task.detached(priority: .userInitiated) { () throws -> (Bool, [Scrobble]) in
+                var store = ScrobbleStore.load()
+                let added = store.add(fetched) > 0
+                if added { try store.save() }
+                return (added, LastFM.needsLookup(store, library: Library.load()))
+            }.value
+
+            var found: [String: LastFMTrack] = [:]
+            for (i, song) in needed.enumerated() {
+                if Task.isCancelled { break }
+                setSyncStatus("Getting song lengths and covers… \(i + 1) of \(needed.count)")
+                if let info = try? await LastFM.fetchTrack(name: song.name, artist: song.artist, key: key) {
+                    found[LastFM.key(song.name, song.artist)] = info
+                }
+                try? await Task.sleep(for: .milliseconds(220))
+            }
+
+            if addedNew || !found.isEmpty {
+                let lookedUp = found
                 let prepared = try await Task.detached(priority: .userInitiated) { () throws -> Prepared? in
                     var store = ScrobbleStore.load()
-                    guard store.add(fetched) > 0 else { return nil }
-                    try store.save()
-                    return Library.load().map { Prep.prepare(LastFM.merge(store.items, into: $0)) }
+                    if !lookedUp.isEmpty {
+                        store.tracks = store.trackInfo.merging(lookedUp) { _, new in new }
+                        try store.save()
+                    }
+                    return Library.load().map { Prep.prepare(LastFM.merge(store.items, tracks: store.trackInfo, into: $0)) }
                 }.value
                 if let prepared, phase == .ready { install(prepared) }
             }
             lastSync = .now
             let added = data.plays.count - before
-            syncStatus = added > 0 ? "Added \(Fmt.plays(added))." : "Up to date."
+            var parts: [String] = []
+            if added > 0 { parts.append("Added \(Fmt.plays(added)).") }
+            if !found.isEmpty { parts.append("Filled in \(found.count.formatted()) \(found.count == 1 ? "song" : "songs").") }
+            syncStatus = parts.isEmpty ? "Up to date." : parts.joined(separator: " ")
         } catch {
             syncStatus = error.localizedDescription
         }
@@ -241,7 +265,10 @@ final class HistoryStore {
             lastReport = try? JSONDecoder().decode(ImportReport.self, from: saved)
         }
         let prepared = await Task.detached(priority: .userInitiated) {
-            Library.load().map { Prep.prepare(LastFM.merge(ScrobbleStore.load().items, into: $0)) }
+            Library.load().map { lib in
+                let scrobbles = ScrobbleStore.load()
+                return Prep.prepare(LastFM.merge(scrobbles.items, tracks: scrobbles.trackInfo, into: lib))
+            }
         }.value
         if let prepared {
             install(prepared)
@@ -283,7 +310,8 @@ final class HistoryStore {
             let (prepared, summary) = try await Task.detached(priority: .userInitiated) {
                 let (lib, summary) = try Importer.build(from: urls, into: Library.load())
                 try lib.save()
-                return (Prep.prepare(LastFM.merge(ScrobbleStore.load().items, into: lib)), summary)
+                let scrobbles = ScrobbleStore.load()
+                return (Prep.prepare(LastFM.merge(scrobbles.items, tracks: scrobbles.trackInfo, into: lib)), summary)
             }.value
             filter = PeriodFilter()
             install(prepared)
@@ -335,7 +363,7 @@ final class HistoryStore {
             range = firstIndex(dayAtLeast: days.lowerBound)..<firstIndex(dayAtLeast: days.upperBound + 1)
         }
         let slice = data.plays[range]
-        filtered = hideShort ? slice.filter { $0.ms >= 30_000 } : Array(slice)
+        filtered = hideShort ? slice.filter { $0.ms >= 30_000 || $0.ms == LastFM.unknownLength } : Array(slice)
         filterVersion += 1
     }
 

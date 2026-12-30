@@ -30,17 +30,91 @@ final class ThemeStore {
         }
     }
 
+    /// Themes you saved, newest last.
+    var saved: [SavedTheme] = ThemeStore.loadSaved() {
+        didSet {
+            if let data = try? JSONEncoder().encode(saved) { UserDefaults.standard.set(data, forKey: "savedThemes") }
+        }
+    }
+    /// The saved theme in use (and being edited), if any.
+    var savedName: String? = UserDefaults.standard.string(forKey: "savedThemeName") {
+        didSet { UserDefaults.standard.set(savedName, forKey: "savedThemeName") }
+    }
+
     var colors: ThemeColors { custom ?? ThemeColors.preset(name) }
+
+    /// What Settings shows next to Theme.
+    var label: String {
+        if let savedName { return savedName }
+        return custom == nil ? name : "Your own colors"
+    }
+
+    /// The saved theme in use has colour changes that aren't saved yet.
+    var hasUnsavedChanges: Bool {
+        guard let savedName, let theme = saved.first(where: { $0.name == savedName }) else { return false }
+        return theme.colors != colors
+    }
 
     func pick(_ preset: String) {
         name = preset
         custom = nil
+        savedName = nil
+    }
+
+    func use(_ theme: SavedTheme) {
+        custom = theme.colors
+        savedName = theme.name
+    }
+
+    /// Saves the current colours under a new name. A name already taken gets a number.
+    func saveAs(_ requested: String) {
+        let base = requested.trimmingCharacters(in: .whitespacesAndNewlines)
+        let wanted = base.isEmpty ? "My theme" : base
+        var final = wanted
+        var n = 2
+        while saved.contains(where: { $0.name == final }) {
+            final = "\(wanted) \(n)"
+            n += 1
+        }
+        saved.append(SavedTheme(name: final, colors: colors))
+        use(saved[saved.count - 1])
+    }
+
+    /// Saves the colour changes over the saved theme in use.
+    func update() {
+        guard let savedName, let i = saved.firstIndex(where: { $0.name == savedName }) else { return }
+        saved[i].colors = colors
+    }
+
+    func rename(_ theme: SavedTheme, to requested: String) {
+        let new = requested.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !new.isEmpty, new != theme.name, !saved.contains(where: { $0.name == new }),
+              let i = saved.firstIndex(where: { $0.name == theme.name }) else { return }
+        saved[i].name = new
+        if savedName == theme.name { savedName = new }
+    }
+
+    func delete(_ theme: SavedTheme) {
+        saved.removeAll { $0.name == theme.name }
+        if savedName == theme.name { savedName = nil }
+    }
+
+    private static func loadSaved() -> [SavedTheme] {
+        guard let data = UserDefaults.standard.data(forKey: "savedThemes") else { return [] }
+        return (try? JSONDecoder().decode([SavedTheme].self, from: data)) ?? []
     }
 
     private static func loadCustom() -> ThemeColors? {
         guard let data = UserDefaults.standard.data(forKey: "customTheme") else { return nil }
         return try? JSONDecoder().decode(ThemeColors.self, from: data)
     }
+}
+
+/// A theme you made and named.
+struct SavedTheme: Codable, Equatable, Identifiable {
+    var name: String
+    var colors: ThemeColors
+    var id: String { name }
 }
 
 /// The current theme's colours. Reading one in a view redraws it when the theme changes.
@@ -157,19 +231,56 @@ struct PlayCircle: View {
 /// Settings › Theme: the 20 themes, and colours of your own.
 struct ThemeView: View {
     @Bindable private var themes = ThemeStore.shared
+    @State private var naming = false
+    @State private var newName = ""
+    @State private var renaming: SavedTheme?
+    @State private var renameText = ""
 
     private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
+                if !themes.saved.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("My themes").sectionTitle()
+                        LazyVGrid(columns: columns, spacing: 12) {
+                            ForEach(themes.saved) { theme in
+                                Button {
+                                    themes.use(theme)
+                                } label: {
+                                    ThemeSwatch(name: theme.name, colors: theme.colors,
+                                                selected: themes.savedName == theme.name)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(themes.savedName == theme.name ? .isSelected : [])
+                                .accessibilityHint("Press and hold to rename or delete")
+                                .contextMenu {
+                                    Button {
+                                        renameText = theme.name
+                                        renaming = theme
+                                    } label: {
+                                        Label("Rename", systemImage: "pencil")
+                                    }
+                                    Button(role: .destructive) {
+                                        themes.delete(theme)
+                                    } label: {
+                                        Label("Delete", systemImage: "trash")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text("Themes").sectionTitle()
                 LazyVGrid(columns: columns, spacing: 12) {
                     ForEach(ThemeColors.presets, id: \.name) { preset in
                         Button {
                             themes.pick(preset.name)
                         } label: {
                             ThemeSwatch(name: preset.name, colors: preset.colors,
-                                        selected: themes.custom == nil && themes.name == preset.name)
+                                        selected: themes.custom == nil && themes.savedName == nil && themes.name == preset.name)
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(themes.custom == nil && themes.name == preset.name ? .isSelected : [])
@@ -180,7 +291,10 @@ struct ThemeView: View {
                     Text("Your own colors").sectionTitle()
                     Toggle("Use my own colors", isOn: Binding(
                         get: { themes.custom != nil },
-                        set: { themes.custom = $0 ? ThemeColors.preset(themes.name) : nil }))
+                        set: { on in
+                            themes.custom = on ? ThemeColors.preset(themes.name) : nil
+                            if !on { themes.savedName = nil }
+                        }))
                         .font(.app(16))
                         .tint(Theme.accent)
                     if themes.custom != nil {
@@ -191,8 +305,24 @@ struct ThemeView: View {
                             colorRow("Accent 2", \.accent2)
                         }
                         .card(padding: 12, shadow: false)
-                        Button("Start again from \(themes.name)") { themes.custom = ThemeColors.preset(themes.name) }
-                            .buttonStyle(PillButtonStyle())
+                        HStack(spacing: 8) {
+                            if themes.savedName != nil {
+                                Button("Update") { themes.update() }
+                                    .buttonStyle(ChipStyle(on: themes.hasUnsavedChanges))
+                                    .disabled(!themes.hasUnsavedChanges)
+                                    .accessibilityLabel("Update \(themes.savedName ?? "theme")")
+                            }
+                            Button(themes.savedName == nil ? "Save as theme" : "Save as new") {
+                                newName = ""
+                                naming = true
+                            }
+                            .buttonStyle(ChipStyle(on: themes.savedName == nil))
+                        }
+                        Button("Start again from \(themes.name)") {
+                            themes.custom = ThemeColors.preset(themes.name)
+                            themes.savedName = nil
+                        }
+                        .buttonStyle(PillButtonStyle())
                     }
                     Text("Starts from the theme you picked. Text and grey labels pick light or dark by themselves, so they stay readable on any colors.")
                         .font(.app(14))
@@ -204,6 +334,18 @@ struct ThemeView: View {
         .themedScreen()
         .navigationTitle("Theme")
         .navigationBarTitleDisplayMode(.inline)
+        .alert("Save theme", isPresented: $naming) {
+            TextField("Name", text: $newName)
+            Button("Save") { themes.saveAs(newName) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("It goes under My themes, at the top.")
+        }
+        .alert("Rename theme", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $renameText)
+            Button("Rename") { if let renaming { themes.rename(renaming, to: renameText) } }
+            Button("Cancel", role: .cancel) {}
+        }
     }
 
     private func colorRow(_ label: String, _ key: WritableKeyPath<ThemeColors, String>) -> some View {

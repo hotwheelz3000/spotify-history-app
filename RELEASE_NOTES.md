@@ -1,5 +1,3 @@
-- **New look:** Overview has listening time with a play button for your top song, Plays / Songs / Artists, your top artists in circles and your top 5 tracks (Show all opens the full list). Song, artist and album pages have big art, a round Spotify play button, a YouTube Music pill and stat tiles. Compact Helvetica Neue type, pill buttons, no border lines.
-- **History calendar:** pick a month and the top of History shows it as a heat map. Brighter days had more plays; tap a day to see it.
-- **Themes:** Settings → Theme has 20 themes, 11 of them from ChopBloom. Light themes switch the app to light mode.
-- **Your own colors:** start from a theme and change the background, cards and both accents. Text stays readable by itself.
-- **Synced badge** on Overview when Last.fm sync is on.
+- **Save your own themes:** in Settings → Theme, turn on Use my own colors, pick colors and tap **Save as theme**. Saved themes sit under **My themes** at the top. Change one and tap **Update**, or **Save as new** to keep both. Press and hold one to rename or delete it.
+- **Spotify and YouTube Music buttons are back** on song, artist and album pages, side by side under the title, like before.
+- **Real lengths and covers for Last.fm plays:** songs that aren't in your Spotify files get their length and album cover from Last.fm (up to 400 songs per sync; the rest come next time). No more 3:30 on every play. When Last.fm has no length, the time is left blank and counts as no listening time.
