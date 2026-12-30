@@ -21,10 +21,13 @@ struct TopView: View {
                 NavigationLink(value: item.detail) {
                     TopRow(item: item, sort: sort, round: kind == .artists)
                 }
-                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
                 .contextMenu { FavoriteButton(detail: item.detail) }
             }
             .listStyle(.plain)
+            .themedScreen()
             .id("\(kind.rawValue)|\(sort.rawValue)")  // a new list starts at the top
             .overlay {
                 if ready && shown.isEmpty && !search.isEmpty {
@@ -74,34 +77,37 @@ struct TopRow: View {
         HStack(spacing: 12) {
             if showRank {
                 Text("\(item.rank)")
-                    .font(.subheadline.weight(.bold).monospacedDigit())
-                    .foregroundStyle(item.rank <= 3 ? Theme.accent : .secondary)
+                    .font(.app(16).monospacedDigit())
+                    .foregroundStyle(Theme.muted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
-                    .frame(width: 34)
+                    .frame(width: 30)
             }
-            ArtView(uri: item.artURI, size: 52, corner: round ? 26 : 6)
-            VStack(alignment: .leading, spacing: 3) {
+            ArtView(uri: item.artURI, size: 48, corner: round ? 24 : 6)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
-                    .font(.body.weight(.semibold))
+                    .font(.app(16))
+                    .foregroundStyle(Theme.text)
                     .lineLimit(1)
                 if !item.subtitle.isEmpty {
                     Text(item.subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(.app(14))
+                        .foregroundStyle(Theme.muted)
                         .lineLimit(1)
                 }
             }
             Spacer(minLength: 8)
             if showRank && store.isFavorite(item.detail) { FavoriteMark() }
-            VStack(alignment: .trailing, spacing: 3) {
+            VStack(alignment: .trailing, spacing: 2) {
                 Text(sort == .minutes ? Fmt.minutes(item.ms) : Fmt.plays(item.count))
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .font(.app(14).monospacedDigit())
+                    .foregroundStyle(Theme.text)
                 Text(sort == .minutes ? Fmt.plays(item.count) : Fmt.minutes(item.ms))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .font(.app(12).monospacedDigit())
+                    .foregroundStyle(Theme.muted)
             }
         }
+        .padding(.vertical, 2)
         .contentShape(Rectangle())
     }
 }

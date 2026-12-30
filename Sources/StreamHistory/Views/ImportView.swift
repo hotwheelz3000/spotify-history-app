@@ -66,7 +66,7 @@ struct ImportView: View {
             Spacer()
             Text("Unofficial. Your history stays on your phone.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
                 .padding(.bottom, 8)
         }
     }

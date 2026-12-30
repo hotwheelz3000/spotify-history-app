@@ -26,6 +26,12 @@ Your history is read and kept on the phone. Album covers come from Spotify's pub
 
 Importing adds to what's already there, and plays you already have aren't added twice. If the zip was cut off, the app reads what it can and says so. To leave out skipped songs, turn on **Hide plays under 30 seconds** in Settings.
 
+## Themes
+
+Settings → **Theme** has 20 themes: Lime, Ultraviolet, Ink, Mono, Ember, Ocean, Rose, Olive and Paper, plus Bloom, Midnight, Sunset, Forest, Neon, Vapor, Ice, Grape, Gold, Pastel and Lo-fi from ChopBloom. **Use my own colors** starts from the theme you picked and lets you change the background, cards and both accents. Text and grey labels pick light or dark by themselves, and the build checks every theme for 4.5:1 contrast.
+
+The look follows a music-app style: compact Helvetica Neue, pill buttons with uppercase labels, a round play button, 6–8 point corners, no border lines, heavy shadows and tight track lists. The accent colour only marks things you tap or that are switched on.
+
 ## Keep it current with Last.fm
 
 If your Spotify scrobbles to Last.fm, open **Settings → Last.fm**, enter your username and your API key (find or make one at last.fm/api/accounts), and tap **Sync now**. After that it syncs whenever you open the app (at most every 15 minutes).

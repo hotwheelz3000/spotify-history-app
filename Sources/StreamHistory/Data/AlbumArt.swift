@@ -113,7 +113,7 @@ struct ArtView: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: corner).fill(Color.white.opacity(0.08))
+            RoundedRectangle(cornerRadius: corner).fill(Theme.row)
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {

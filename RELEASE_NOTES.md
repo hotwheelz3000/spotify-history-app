@@ -1,7 +1,5 @@
-- **Last.fm sync:** add your Last.fm username and API key in Settings, and plays scrobbled after your Spotify export are added each time you open the app. Plays you already have aren't added twice.
-- **Tap a date** on a song, artist or album page to see everything you played that day, with the song marked.
-- **Year filter** for the list of dates on long histories.
-- **Streaks:** your longest run of days playing a song, artist or album, and the current one if it's still going.
-- **Last play** now also says how long ago it was.
-- **When you play it:** plays by hour and by weekday on every song, artist and album page.
-- **Forgotten favorites** on Overview: songs you played 10+ times and haven't played in 6 months.
+- **New look:** Overview has listening time with a play button for your top song, Plays / Songs / Artists, your top artists in circles and your top 5 tracks (Show all opens the full list). Song, artist and album pages have big art, a round Spotify play button, a YouTube Music pill and stat tiles. Compact Helvetica Neue type, pill buttons, no border lines.
+- **History calendar:** pick a month and the top of History shows it as a heat map. Brighter days had more plays; tap a day to see it.
+- **Themes:** Settings → Theme has 20 themes, 11 of them from ChopBloom. Light themes switch the app to light mode.
+- **Your own colors:** start from a theme and change the background, cards and both accents. Text stays readable by itself.
+- **Synced badge** on Overview when Last.fm sync is on.

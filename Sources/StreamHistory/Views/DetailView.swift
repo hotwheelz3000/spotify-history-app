@@ -51,10 +51,12 @@ struct DetailView: View {
                         }
                         .accessibilityHint("Shows everything you played that day")
                     }
+                    .listRowBackground(Theme.surface)
                 }
             }
         }
         .listStyle(.insetGrouped)
+        .themedScreen()
         .overlay {
             if ready && info == nil {
                 ContentUnavailableView("No plays", systemImage: "music.note",
@@ -91,72 +93,102 @@ struct DetailView: View {
 
     private func header(_ info: DetailInfo) -> some View {
         Section {
-            VStack(spacing: 10) {
-                ArtView(uri: info.artURI, size: 150, corner: isArtist ? 75 : 12)
-                Text(info.title)
-                    .font(.title2.bold())
-                    .multilineTextAlignment(.center)
-                if !info.subtitle.isEmpty {
-                    Text(info.subtitle).foregroundStyle(.secondary)
-                }
-                HStack(spacing: 10) {
-                    if let link = info.link {
-                        Button("Spotify") { openURL(link) }
-                            .accessibilityLabel("Open in Spotify")
+            VStack(alignment: .leading, spacing: 16) {
+                ArtView(uri: info.artURI, size: 200, corner: isArtist ? 100 : 6)
+                    .shadow(color: .black.opacity(0.5), radius: 12, y: 8)
+                    .frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(info.title)
+                        .font(.app(24, .bold))
+                        .foregroundStyle(Theme.text)
+                    if !info.subtitle.isEmpty {
+                        Text(info.subtitle).font(.app(14)).foregroundStyle(Theme.muted)
                     }
+                }
+                HStack(spacing: 8) {
                     Button {
                         openYouTubeMusic(info)
                     } label: {
                         if findingSong {
-                            ProgressView()
+                            ProgressView().controlSize(.small)
                         } else {
                             Text("YouTube Music")
                         }
                     }
+                    .buttonStyle(PillButtonStyle())
                     .disabled(findingSong)
                     .accessibilityLabel("Open in YouTube Music")
-                }
-                .lineLimit(1)
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-            }
-            .frame(maxWidth: .infinity)
-        }
-        .listRowBackground(Color.clear)
-    }
-
-    private func totals(_ info: DetailInfo) -> some View {
-        Section {
-            LabeledContent("Plays", value: info.plays.formatted())
-            LabeledContent("Listening time", value: Fmt.listening(info.ms))
-            LabeledContent("First play", value: Fmt.date(info.firstTs))
-            LabeledContent("Last play") {
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(Fmt.date(info.lastTs))
-                    Text(Fmt.ago(info.lastTs)).font(.caption)
-                }
-            }
-            if info.streak.longest >= 2 {
-                LabeledContent("Longest streak") {
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text(Fmt.days(info.streak.longest))
-                        if let end = info.streak.longestEnd {
-                            Text("Ended \(Fmt.date(fromDay: end).formatted(date: .abbreviated, time: .omitted))")
-                                .font(.caption)
-                        }
+                    Spacer(minLength: 0)
+                    if let link = info.link {
+                        PlayCircle(label: isSong ? "Play in Spotify" : "Open in Spotify") { openURL(link) }
                     }
                 }
             }
-            if info.streak.current >= 2 {
-                LabeledContent("Current streak") {
-                    Label(Fmt.days(info.streak.current), systemImage: "flame.fill")
-                        .foregroundStyle(Theme.accent)
+            .padding(.vertical, 8)
+        }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+    }
+
+    private func totals(_ info: DetailInfo) -> some View {
+        Group {
+            Section {
+                HStack(spacing: 8) {
+                    tile("Plays", info.plays.formatted())
+                    tile("Listening", Fmt.listening(info.ms))
+                    if info.streak.current >= 2 {
+                        tile("Streak", Fmt.days(info.streak.current), flame: true)
+                    } else {
+                        tile("Best streak", Fmt.days(max(info.streak.longest, 1)))
+                    }
                 }
             }
-            if let artist = info.artist {
-                NavigationLink(value: artist) { Text("Go to artist") }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+
+            Section {
+                LabeledContent("First play", value: Fmt.date(info.firstTs))
+                LabeledContent("Last play") {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(Fmt.date(info.lastTs))
+                        Text(Fmt.ago(info.lastTs)).font(.app(12))
+                    }
+                }
+                if info.streak.longest >= 2 {
+                    LabeledContent("Longest streak") {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(Fmt.days(info.streak.longest))
+                            if let end = info.streak.longestEnd {
+                                Text("Ended \(Fmt.date(fromDay: end).formatted(date: .abbreviated, time: .omitted))")
+                                    .font(.app(12))
+                            }
+                        }
+                    }
+                }
+                if let artist = info.artist {
+                    NavigationLink(value: artist) { Text("Go to artist") }
+                }
+            }
+            .listRowBackground(Theme.surface)
+        }
+    }
+
+    private func tile(_ label: String, _ value: String, flame: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.app(12)).foregroundStyle(Theme.muted)
+            HStack(spacing: 4) {
+                if flame {
+                    Image(systemName: "flame.fill").font(.caption).foregroundStyle(Theme.accent2)
+                }
+                Text(value)
+                    .font(.app(18, .bold))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
             }
         }
+        .card(padding: 12, shadow: false)
+        .accessibilityElement(children: .combine)
     }
 
     private func chart(_ info: DetailInfo) -> some View {
@@ -171,6 +203,7 @@ struct DetailView: View {
             .frame(height: 160)
             .padding(.vertical, 6)
         }
+        .listRowBackground(Theme.surface)
     }
 
     private static let hourLabels = ["12a", "1a", "2a", "3a", "4a", "5a", "6a", "7a", "8a", "9a", "10a", "11a",
@@ -220,6 +253,7 @@ struct DetailView: View {
                 Text("Most often around \(Self.hourName(hour)), and on \(Self.dayName(day))s.")
             }
         }
+        .listRowBackground(Theme.surface)
     }
 
     /// "Every date" with a year menu when there's more than one year.
@@ -240,6 +274,7 @@ struct DetailView: View {
         } footer: {
             Text("Tap a date to see everything you played that day.")
         }
+        .listRowBackground(Theme.surface)
     }
 
     private func dayLink(_ day: Int32) -> DayLink {
@@ -253,6 +288,7 @@ struct DetailView: View {
                 NavigationLink(value: song.detail) { TopRow(item: song, sort: .plays) }
             }
         }
+        .listRowBackground(Theme.surface)
     }
 
     @ViewBuilder
@@ -265,8 +301,8 @@ struct DetailView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(store.track(play).name).lineLimit(1)
                     Text("\(Fmt.time(play.ts)) · \(Fmt.duration(play.ms))")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .font(.app(12).monospacedDigit())
+                        .foregroundStyle(Theme.muted)
                 }
             }
         }
@@ -289,7 +325,7 @@ struct DayView: View {
                             PlayRow(track: store.track(play), play: play)
                         }
                         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 16))
-                        .listRowBackground(play.track == link.track ? Theme.accent.opacity(0.18) : nil)
+                        .listRowBackground(play.track == link.track ? Theme.accent.opacity(0.18) : Color.clear)
                     }
                 } header: {
                     Text(Fmt.plays(section.plays.count))
@@ -297,6 +333,7 @@ struct DayView: View {
             }
         }
         .listStyle(.plain)
+        .themedScreen()
         .overlay {
             if ready && section == nil {
                 ContentUnavailableView("No plays", systemImage: "calendar",

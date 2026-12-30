@@ -10,6 +10,12 @@ struct HistoryView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    if let year = store.filter.year, let month = store.filter.month, store.filter.day == nil,
+                       search.isEmpty, !sections.isEmpty {
+                        MonthCalendar(year: year, month: month,
+                                      counts: Dictionary(sections.map { ($0.day, $0.plays.count) }, uniquingKeysWith: +))
+                            .padding(16)
+                    }
                     ForEach(sections) { section in
                         Section {
                             ForEach(section.plays) { play in
@@ -28,6 +34,7 @@ struct HistoryView: View {
                 .padding(.bottom, 12)
             }
             .id(store.filter)  // a new month starts at the top
+            .themedScreen()
             .overlay {
                 if ready && sections.isEmpty {
                     if search.isEmpty {
@@ -65,15 +72,16 @@ struct DayHeader: View {
     var body: some View {
         HStack {
             Text(Fmt.dayTitle(day))
-                .font(.subheadline.weight(.bold))
+                .font(.app(16, .bold))
+                .foregroundStyle(Theme.text)
             Spacer()
             Text(Fmt.plays(count))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.app(12))
+                .foregroundStyle(Theme.muted)
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
-        .background(.bar)
+        .background(Theme.bg)
     }
 }
 
@@ -84,28 +92,91 @@ struct PlayRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            ArtView(uri: track.uri, size: 52)
-            VStack(alignment: .leading, spacing: 3) {
+            ArtView(uri: track.uri, size: 48, corner: 6)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(track.name)
-                    .font(.body.weight(.semibold))
+                    .font(.app(16))
+                    .foregroundStyle(Theme.text)
                     .lineLimit(1)
                 Text(track.artist)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(.app(14))
+                    .foregroundStyle(Theme.muted)
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
             if store.isFavorite(.song(Int(play.track))) { FavoriteMark() }
-            VStack(alignment: .trailing, spacing: 3) {
+            VStack(alignment: .trailing, spacing: 2) {
                 Text(Fmt.time(play.ts))
-                    .font(.subheadline.monospacedDigit())
+                    .font(.app(12).monospacedDigit())
+                    .foregroundStyle(Theme.muted)
                 Text(Fmt.duration(play.ms))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .font(.app(12).monospacedDigit())
+                    .foregroundStyle(Theme.muted)
             }
         }
         .padding(.horizontal)
         .padding(.vertical, 6)
         .contentShape(Rectangle())
+    }
+}
+
+/// The month as a heat map: brighter days had more plays. Tap a day to see it.
+struct MonthCalendar: View {
+    let year: Int
+    let month: Int
+    let counts: [Int32: Int]
+
+    private static let heads = ["M", "T", "W", "T", "F", "S", "S"]
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
+
+    var body: some View {
+        let first = Int32(year * 10_000 + month * 100 + 1)
+        let next = month == 12 ? Int32((year + 1) * 10_000 + 101) : Int32(year * 10_000 + (month + 1) * 100 + 1)
+        let start = Prepared.dayOrdinal(first)
+        let days = max(Int(Prepared.dayOrdinal(next) - start), 1)
+        let lead = Int(((start + 3) % 7 + 7) % 7)
+        let top = max(counts.values.max() ?? 1, 1)
+        let today = Fmt.dayNumber(.now)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(Fmt.monthName(month)) \(String(year))").font(.app(16, .bold)).foregroundStyle(Theme.text)
+                Spacer()
+                Text(Fmt.plays(counts.values.reduce(0, +))).font(.app(12)).foregroundStyle(Theme.muted)
+            }
+            LazyVGrid(columns: columns, spacing: 4) {
+                ForEach(Array(Self.heads.enumerated()), id: \.offset) { head in
+                    Text(head.element).font(.app(10)).foregroundStyle(Theme.muted)
+                }
+                ForEach(0..<lead, id: \.self) { _ in Color.clear.aspectRatio(1, contentMode: .fit) }
+                ForEach(1...days, id: \.self) { d in
+                    let day = first - 1 + Int32(d)
+                    let count = counts[day] ?? 0
+                    let level = count == 0 ? 0 : min(4, max(1, Int((Double(count) / Double(top) * 4).rounded(.up))))
+                    let cell = Text("\(d)")
+                        .font(.app(12, day == today ? .bold : .regular))
+                        .foregroundStyle(Theme.heatInk(level))
+                        .frame(maxWidth: .infinity)
+                        .aspectRatio(1, contentMode: .fit)
+                        .background(RoundedRectangle(cornerRadius: 4).fill(Theme.heat(level)))
+                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.text, lineWidth: day == today ? 2 : 0))
+                        .accessibilityLabel("\(Fmt.dayTitle(day)), \(Fmt.plays(count))")
+                    if count > 0 {
+                        NavigationLink(value: DayLink(day: day)) { cell }.buttonStyle(.plain)
+                    } else {
+                        cell
+                    }
+                }
+            }
+            HStack(spacing: 4) {
+                Spacer()
+                Text("Less").font(.app(10)).foregroundStyle(Theme.muted)
+                ForEach([0, 1, 3, 4], id: \.self) { l in
+                    RoundedRectangle(cornerRadius: 2).fill(Theme.heat(l)).frame(width: 10, height: 10)
+                }
+                Text("More").font(.app(10)).foregroundStyle(Theme.muted)
+            }
+            .accessibilityHidden(true)
+        }
+        .card()
     }
 }

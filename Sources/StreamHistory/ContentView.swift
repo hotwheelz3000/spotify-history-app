@@ -1,9 +1,5 @@
 import SwiftUI
 
-enum Theme {
-    static let accent = Color(red: 0.16, green: 0.84, blue: 0.50)
-}
-
 struct ContentView: View {
     @State private var store = HistoryStore()
     @Environment(\.scenePhase) private var scenePhase
@@ -19,19 +15,26 @@ struct ContentView: View {
             case .ready:
                 TabView {
                     OverviewView()
-                        .tabItem { Label("Overview", systemImage: "chart.bar.fill") }
+                        .tabItem { Label("Overview", systemImage: "house.fill") }
+                        .themedTabBar()
                     TopView()
-                        .tabItem { Label("Top", systemImage: "list.number") }
+                        .tabItem { Label("Top", systemImage: "chart.bar.fill") }
+                        .themedTabBar()
                     HistoryView()
-                        .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
+                        .tabItem { Label("History", systemImage: "clock.fill") }
+                        .themedTabBar()
                     FavoritesView()
                         .tabItem { Label("Favorites", systemImage: "heart.fill") }
+                        .themedTabBar()
                 }
             }
         }
         .environment(store)
+        .font(.app(16))
+        .foregroundStyle(Theme.text)
+        .background(Theme.bg.ignoresSafeArea())
         .tint(Theme.accent)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(Theme.scheme)
         .task {
             await store.load()
             await store.checkImportFolder(force: false)
@@ -51,5 +54,14 @@ struct ContentView: View {
         } message: {
             Text(store.errorMessage ?? "")
         }
+    }
+}
+
+extension View {
+    /// The tab bar in the theme's background, with a heavy shadow above it.
+    @MainActor
+    func themedTabBar() -> some View {
+        toolbarBackground(Theme.bg, for: .tabBar)
+            .toolbarBackground(.visible, for: .tabBar)
     }
 }

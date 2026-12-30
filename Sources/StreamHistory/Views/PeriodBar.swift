@@ -23,12 +23,13 @@ struct PeriodBar: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "calendar")
-                    Text(store.filter.title).fontWeight(.semibold)
+                    Text(store.filter.title).font(.app(14, .bold))
                     Image(systemName: "chevron.down").font(.caption.weight(.bold))
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 7)
-                .background(Capsule().fill(Color.white.opacity(0.1)))
+                .foregroundStyle(Theme.text)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 36)
+                .background(Capsule().fill(Theme.surface))
             }
             Spacer()
             stepButton(1, "chevron.right")
@@ -44,7 +45,8 @@ struct PeriodBar: View {
         } label: {
             Image(systemName: icon)
                 .font(.body.weight(.semibold))
-                .frame(width: 36, height: 36)
+                .foregroundStyle(next == nil ? Theme.line : Theme.text)
+                .frame(width: 44, height: 44)
         }
         .disabled(next == nil)
         .accessibilityLabel(step < 0 ? "Earlier" : "Later")
@@ -80,7 +82,8 @@ struct DayPicker: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .preferredColorScheme(.dark)
+        .themedScreen()
+        .preferredColorScheme(Theme.scheme)
         .tint(Theme.accent)
         .onAppear {
             let start = store.filter.range.map { Fmt.date(fromDay: clampDay($0.lowerBound)) } ?? .now
@@ -106,7 +109,7 @@ struct TopBar<Extra: View>: View {
         }
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
-        .background(.bar)
+        .background(Theme.bg)
     }
 }
 

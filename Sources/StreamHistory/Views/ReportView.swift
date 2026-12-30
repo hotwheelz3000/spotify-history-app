@@ -12,7 +12,7 @@ struct ReportView: View {
                     ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(Theme.scheme)
         .tint(Theme.accent)
     }
 }
@@ -60,7 +60,7 @@ private struct FileRow: View {
             if let first = file.firstTs, let last = file.lastTs {
                 Text("\(Fmt.date(first)) – \(Fmt.date(last)) · \(Fmt.plays(file.plays))")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
             if let problem = file.problem {
                 Text(problem).font(.footnote).foregroundStyle(.orange)

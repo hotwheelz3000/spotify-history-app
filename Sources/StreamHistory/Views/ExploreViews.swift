@@ -16,6 +16,7 @@ extension View {
                 case .recap: RecapView()
                 }
             }
+            .navigationDestination(for: TopListLink.self) { TopListPage(kind: $0.kind) }
     }
 }
 
@@ -29,19 +30,20 @@ struct ExploreRow: View {
         NavigationLink(value: page) {
             HStack(spacing: 14) {
                 Image(systemName: icon)
-                    .font(.title3)
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 30)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+                    .frame(width: 44, height: 44)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Theme.row))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).fontWeight(.semibold)
-                    Text(detail).font(.footnote).foregroundStyle(.secondary)
+                    Text(title).font(.app(16, .bold)).foregroundStyle(Theme.text)
+                    Text(detail).font(.app(14)).foregroundStyle(Theme.muted)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.bold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Theme.muted)
             }
-            .padding()
+            .padding(12)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -64,6 +66,7 @@ struct OnThisDayView: View {
                             PlayRow(track: store.track(play), play: play)
                         }
                         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 16))
+                        .listRowBackground(Color.clear)
                     }
                 } header: {
                     Text("\(String(day.day / 10_000)) · \(Fmt.plays(day.plays.count))")
@@ -71,6 +74,7 @@ struct OnThisDayView: View {
             }
         }
         .listStyle(.plain)
+        .themedScreen()
         .overlay {
             if ready && days.isEmpty {
                 ContentUnavailableView("No plays", systemImage: "calendar",
@@ -87,7 +91,7 @@ struct OnThisDayView: View {
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
-            .background(.bar)
+            .background(Theme.bg)
         }
         .navigationTitle("On This Day")
         .navigationBarTitleDisplayMode(.inline)
@@ -124,8 +128,8 @@ struct NewFindsView: View {
                     ArtView(uri: find.item.artURI, size: 52, corner: showArtists ? 26 : 6)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(find.item.title).font(.body.weight(.semibold)).lineLimit(1)
-                        Text(find.item.subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                        Text("First played \(Fmt.date(find.firstTs))").font(.caption).foregroundStyle(.secondary)
+                        Text(find.item.subtitle).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
+                        Text("First played \(Fmt.date(find.firstTs))").font(.caption).foregroundStyle(Theme.muted)
                     }
                     Spacer(minLength: 8)
                     Text(Fmt.plays(find.item.count)).font(.subheadline.monospacedDigit())
@@ -133,6 +137,7 @@ struct NewFindsView: View {
             }
         }
         .listStyle(.plain)
+        .themedScreen()
         .id(showArtists)
         .overlay {
             if store.filter.year == nil {
@@ -177,16 +182,18 @@ struct ForgottenView: View {
                     ArtView(uri: song.item.artURI, size: 52)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(song.item.title).font(.body.weight(.semibold)).lineLimit(1)
-                        Text(song.item.subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                        Text("Last played \(Fmt.date(song.lastTs))").font(.caption).foregroundStyle(.secondary)
+                        Text(song.item.subtitle).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
+                        Text("Last played \(Fmt.date(song.lastTs))").font(.caption).foregroundStyle(Theme.muted)
                     }
                     Spacer(minLength: 8)
                     Text(Fmt.plays(song.item.count)).font(.subheadline.monospacedDigit())
                 }
             }
             .contextMenu { FavoriteButton(detail: song.item.detail) }
+            .listRowBackground(Color.clear)
         }
         .listStyle(.plain)
+        .themedScreen()
         .overlay {
             if ready && songs.isEmpty {
                 ContentUnavailableView("Nothing forgotten", systemImage: "arrow.uturn.backward",

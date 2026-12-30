@@ -180,6 +180,31 @@ var scrobbleStore = ScrobbleStore()
 expect(scrobbleStore.add(later) == later.count && scrobbleStore.add(later) == 0, "the Last.fm store keeps each play once")
 expect(LastFM.merge([], into: lib).ts == lib.ts, "with no Last.fm plays nothing changes")
 
+// Themes: every theme and hand-picked colours stay readable.
+expect(ThemeColors.presets.count == 20 && Set(ThemeColors.presets.map(\.name)).count == 20, "20 themes, each with its own name")
+expect(RGB(hex: "#1F4FD8").hex == "#1F4FD8" && RGB(hex: "nope").hex == "#808080", "colours read from hex and back")
+func readable(_ c: ThemeColors) -> String? {
+    let backs = [c.bgRGB, c.surfaceRGB, c.row]
+    if [c.bgRGB, c.surfaceRGB].contains(where: { c.text.contrast($0) < 4.5 }) { return "text" }
+    if backs.contains(where: { c.muted.contrast($0) < 4.5 }) { return "grey text" }
+    if c.onAccent.contrast(c.accentRGB) < 4.5 { return "text on accent" }
+    if c.onAccent2.contrast(c.accent2RGB) < 4.5 { return "text on accent 2" }
+    if (0...4).contains(where: { c.heatInk($0).contrast(c.heat($0)) < 3 }) { return "calendar numbers" }
+    return nil
+}
+let unreadable = ThemeColors.presets.compactMap { p in readable(p.colors).map { "\(p.name): \($0)" } }
+expect(unreadable.isEmpty, "all 20 themes pass 4.5:1 for text, grey text and text on accents \(unreadable)")
+var odd = ThemeColors.preset("Lime")
+let picks = ["#FFFFFF", "#000000", "#777777", "#FF0000", "#FFFF00", "#123456", "#E0E0E0", "#3A3A3A"]
+var oddFails: [String] = []
+for bg in picks { for card in picks { for accent in picks {
+    odd.bg = bg; odd.surface = card; odd.accent = accent; odd.accent2 = accent
+    if odd.onAccent.contrast(odd.accentRGB) < 4.5 { oddFails.append("on \(accent)") }
+} } }
+expect(oddFails.isEmpty, "hand-picked accents always get readable text on them \(Array(Set(oddFails)).prefix(5))")
+expect(ThemeColors.preset("Paper").isLight && !ThemeColors.preset("Lime").isLight && ThemeColors.preset("Nope") == ThemeColors.presets[0].colors,
+       "light themes are light, dark themes dark, an unknown name is Lime")
+
 // YouTube Music.
 expect(YouTubeMusic.searchURL("Up + Down & é/x? A#1")?.absoluteString
     == "https://music.youtube.com/search?q=Up%20%2B%20Down%20%26%20%C3%A9%2Fx%3F%20A%231", "YouTube Music searches keep odd characters")
