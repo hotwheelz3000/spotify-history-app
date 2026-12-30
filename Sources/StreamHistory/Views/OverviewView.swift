@@ -15,6 +15,7 @@ struct OverviewView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
+                    if let playing = store.nowPlaying { NowPlayingRow(song: playing) }
                     hero
                     HStack(spacing: 8) {
                         tile("Plays", stats.plays.formatted())

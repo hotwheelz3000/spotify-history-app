@@ -153,6 +153,8 @@ let page = ##"{"recenttracks":{"track":[{"artist":{"#text":"Band"},"name":"Now",
 let parsed = try LastFM.parse(Data(page.utf8))
 expect(parsed.totalPages == 3 && parsed.scrobbles == [Scrobble(name: "Song é", artist: "Band", album: "LP", start: 1_700_000_000)],
        "Last.fm pages are read; the song playing now is skipped")
+expect(parsed.nowPlaying == NowPlaying(name: "Now", artist: "Band", album: "X", image: nil), "the song playing now comes back as Now playing")
+expect(LastFM.url(user: "me", key: "k", from: 0, page: 1, limit: 1)?.absoluteString.contains("limit=1") == true, "Now playing asks for one song")
 let single = ##"{"recenttracks":{"track":{"artist":{"#text":"A"},"name":"One","album":{"#text":""},"date":{"uts":"5"}},"@attr":{"totalPages":"1"}}}"##
 expect(try LastFM.parse(Data(single.utf8)).scrobbles.count == 1, "a page with one play is read")
 func lastfmError(_ json: String) -> String {

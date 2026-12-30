@@ -177,6 +177,33 @@ final class HistoryStore {
         didSet { UserDefaults.standard.set(lastSync, forKey: "lastfmLastSync") }
     }
     private var lastAutoTry: Date?
+    /// What Last.fm says is playing right now.
+    private(set) var nowPlaying: NowPlaying?
+
+    /// Checks what's playing. When the song changes, the last one has probably been
+    /// counted, so it syncs straight away instead of waiting 15 minutes.
+    func refreshNowPlaying() async {
+        guard lastfmReady, phase == .ready else {
+            nowPlaying = nil
+            return
+        }
+        let user = lastfmUser.trimmingCharacters(in: .whitespaces)
+        let key = lastfmKey.trimmingCharacters(in: .whitespaces)
+        guard let playing = try? await LastFM.fetchNowPlaying(user: user, key: key) else { return }
+        let changed = playing != nowPlaying
+        let hadOne = nowPlaying != nil
+        nowPlaying = playing
+        if changed && hadOne && lastfmAuto && !syncing {
+            lastAutoTry = nil
+            await syncLastFM(manual: false)
+        }
+    }
+
+    /// The song in the history with this name and artist, for opening its page.
+    func trackIndex(name: String, artist: String) -> Int? {
+        let n = name.lowercased(), a = artist.lowercased()
+        return data.tracks.firstIndex { $0.kind == .music && $0.name.lowercased() == n && $0.artist.lowercased() == a }
+    }
 
     var lastfmReady: Bool {
         !lastfmUser.trimmingCharacters(in: .whitespaces).isEmpty

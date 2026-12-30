@@ -40,6 +40,14 @@ struct ContentView: View {
             await store.checkImportFolder(force: false)
             await store.syncLastFM(manual: false)
         }
+        .task(id: scenePhase == .active) {
+            // While the app is open, check Last.fm's Now playing every 30 seconds.
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                await store.refreshNowPlaying()
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
         .onChange(of: scenePhase) { _, now in
             if now == .active {
                 Task {

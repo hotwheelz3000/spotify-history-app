@@ -1,3 +1,4 @@
 - **Save your own themes:** in Settings → Theme, turn on Use my own colors, pick colors and tap **Save as theme**. Saved themes sit under **My themes** at the top. Change one and tap **Update**, or **Save as new** to keep both. Press and hold one to rename or delete it.
 - **Spotify and YouTube Music buttons are back** on song, artist and album pages, side by side under the title, like before.
 - **Real lengths and covers for Last.fm plays:** songs that aren't in your Spotify files get their length and album cover from Last.fm (up to 400 songs per sync; the rest come next time). No more 3:30 on every play. When Last.fm has no length, the time is left blank and counts as no listening time.
+- **Now playing:** with Last.fm set up, the song you're playing shows at the top of Overview and History within about 30 seconds, before Last.fm counts it. When the song changes, the app syncs right away so the finished one shows up as a play.

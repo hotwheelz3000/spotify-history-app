@@ -38,6 +38,7 @@ If your Spotify scrobbles to Last.fm, open **Settings → Last.fm**, enter your 
 
 - Plays already in your Spotify export aren't added twice: the same song starting within two minutes counts as the same play. A newer export takes over where they overlap.
 - Plays scrobbled from other apps come in too.
+- **Now playing:** while the app is open it checks Last.fm every 30 seconds and shows the song you're playing at the top of Overview and History. When the song changes, it syncs straight away.
 - Lengths and covers for songs that aren't in your Spotify files are looked up on Last.fm (up to 400 songs per sync). When Last.fm has no length, the time is left blank and counts as no listening time. Last.fm doesn't log skips.
 - The key stays on your phone. It isn't in this repo.
 

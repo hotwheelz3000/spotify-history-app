@@ -12,6 +12,14 @@ struct Scrobble: Codable, Sendable, Hashable {
     var key: String { "\(start)\u{1F}\(name.lowercased())\u{1F}\(artist.lowercased())" }
 }
 
+/// The song Last.fm says is playing right now. It becomes a play once Last.fm counts it.
+struct NowPlaying: Sendable, Equatable {
+    var name: String
+    var artist: String
+    var album: String
+    var image: String?
+}
+
 /// A song's length and cover from Last.fm. Both nil: Last.fm doesn't know it.
 struct LastFMTrack: Codable, Sendable, Equatable {
     var ms: Int32?
@@ -75,6 +83,7 @@ enum LastFM {
     struct Page: Sendable {
         var scrobbles: [Scrobble]
         var totalPages: Int
+        var nowPlaying: NowPlaying?
     }
 
     /// Plays are matched to Spotify's when the same song starts within this many seconds.
@@ -88,21 +97,22 @@ enum LastFM {
         name.lowercased() + "\u{1F}" + artist.lowercased()
     }
 
-    static func url(user: String, key: String, from: Int64, page: Int) -> URL? {
+    static func url(user: String, key: String, from: Int64, page: Int, limit: Int = 200) -> URL? {
         var c = URLComponents(string: "https://ws.audioscrobbler.com/2.0/")
         c?.queryItems = [
             URLQueryItem(name: "method", value: "user.getrecenttracks"),
             URLQueryItem(name: "user", value: user),
             URLQueryItem(name: "api_key", value: key),
             URLQueryItem(name: "format", value: "json"),
-            URLQueryItem(name: "limit", value: "200"),
+            URLQueryItem(name: "limit", value: String(limit)),
             URLQueryItem(name: "from", value: String(max(from, 0))),
             URLQueryItem(name: "page", value: String(page)),
         ]
         return c?.url
     }
 
-    /// Reads one page. The song playing right now has no date yet, so it's left out.
+    /// Reads one page. The song playing right now has no date yet: it comes back as `nowPlaying`,
+    /// not as a play.
     static func parse(_ data: Data, user: String = "") throws -> Page {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw SyncError.other("an answer that couldn't be read.")
@@ -142,7 +152,39 @@ enum LastFM {
                 album: text(album?["#text"]) ?? "",
                 start: uts)
         }
-        return Page(scrobbles: scrobbles, totalPages: max(total, 1))
+        let playing = rows.first { row in
+            (row["@attr"] as? [String: Any]).flatMap { text($0["nowplaying"]) } == "true"
+        }.flatMap { row -> NowPlaying? in
+            guard let name = text(row["name"]), !name.isEmpty else { return nil }
+            let artist = row["artist"] as? [String: Any]
+            let album = row["album"] as? [String: Any]
+            return NowPlaying(name: name,
+                              artist: text(artist?["#text"]) ?? text(artist?["name"]) ?? "Unknown artist",
+                              album: text(album?["#text"]) ?? "",
+                              image: cover(row["image"] as? [[String: Any]] ?? []))
+        }
+        return Page(scrobbles: scrobbles, totalPages: max(total, 1), nowPlaying: playing)
+    }
+
+    /// The biggest real cover in a Last.fm image list, over https.
+    static func cover(_ images: [[String: Any]]) -> String? {
+        let sizes = ["extralarge", "large", "mega", "medium"]
+        let image = sizes.lazy.compactMap { size in
+            images.first { text($0["size"]) == size }.flatMap { text($0["#text"]) }
+        }.first { !$0.isEmpty && !$0.contains(placeholderCover) }
+        return image?.replacingOccurrences(of: "http://", with: "https://")
+    }
+
+    /// Just the song playing now, or nil when nothing is.
+    static func fetchNowPlaying(user: String, key: String) async throws -> NowPlaying? {
+        guard let url = url(user: user, key: key, from: 0, page: 1, limit: 1) else { throw SyncError.badKey }
+        let data: Data
+        do {
+            (data, _) = try await URLSession.shared.data(from: url)
+        } catch {
+            throw SyncError.offline
+        }
+        return try parse(data, user: user).nowPlaying
     }
 
     static func trackURL(name: String, artist: String, key: String) -> URL? {
@@ -177,11 +219,7 @@ enum LastFM {
         guard let track = root["track"] as? [String: Any] else { return LastFMTrack() }
         let ms = Int32(text(track["duration"]) ?? "").flatMap { $0 > 0 ? $0 : nil }
         let images = (track["album"] as? [String: Any])?["image"] as? [[String: Any]] ?? []
-        let sizes = ["extralarge", "large", "mega", "medium"]
-        let image = sizes.lazy.compactMap { size in
-            images.first { text($0["size"]) == size }.flatMap { text($0["#text"]) }
-        }.first { !$0.isEmpty && !$0.contains(placeholderCover) }
-        return LastFMTrack(ms: ms, image: image?.replacingOccurrences(of: "http://", with: "https://"))
+        return LastFMTrack(ms: ms, image: cover(images))
     }
 
     static func fetchTrack(name: String, artist: String, key: String) async throws -> LastFMTrack {

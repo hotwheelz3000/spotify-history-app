@@ -10,6 +10,11 @@ struct HistoryView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    if search.isEmpty, let playing = store.nowPlaying {
+                        NowPlayingRow(song: playing)
+                            .padding(.horizontal, 16)
+                            .padding(.top, 12)
+                    }
                     if let year = store.filter.year, let month = store.filter.month, store.filter.day == nil,
                        search.isEmpty, !sections.isEmpty {
                         MonthCalendar(year: year, month: month,
@@ -224,5 +229,46 @@ struct CalendarDay: View {
             .background(RoundedRectangle(cornerRadius: 4).fill(Theme.heat(level)))
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.text, lineWidth: isToday ? 2 : 0))
             .accessibilityLabel("\(Fmt.dayTitle(day)), \(Fmt.plays(plays))")
+    }
+}
+
+/// The song playing right now, from Last.fm, before it counts as a play.
+struct NowPlayingRow: View {
+    let song: NowPlaying
+    @Environment(HistoryStore.self) private var store
+
+    var body: some View {
+        let index = store.trackIndex(name: song.name, artist: song.artist)
+        if let index {
+            NavigationLink(value: Detail.song(index)) { content(art: store.tracks[index].uri ?? song.image) }
+                .buttonStyle(.plain)
+        } else {
+            content(art: song.image)
+        }
+    }
+
+    private func content(art: String?) -> some View {
+        HStack(spacing: 12) {
+            ArtView(uri: art, size: 48, corner: 6)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Image(systemName: "waveform")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Theme.accent)
+                        .symbolEffect(.variableColor.iterative)
+                    Text("Now playing")
+                        .font(.app(11, .bold))
+                        .tracking(1.4)
+                        .textCase(.uppercase)
+                        .foregroundStyle(Theme.text)
+                }
+                Text(song.name).font(.app(16)).foregroundStyle(Theme.text).lineLimit(1)
+                Text(song.artist).font(.app(14)).foregroundStyle(Theme.muted).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .card(padding: 12)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Now playing: \(song.name) by \(song.artist)")
     }
 }
