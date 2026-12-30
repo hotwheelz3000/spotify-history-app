@@ -144,10 +144,10 @@ struct MonthCalendar: View {
 
     private var total: Int { counts.values.reduce(0, +) }
 
-    private func level(_ count: Int) -> Int {
+    private func level(_ plays: Int) -> Int {
         let top = max(counts.values.max() ?? 1, 1)
-        guard count > 0 else { return 0 }
-        let scaled = (Double(count) / Double(top) * 4).rounded(.up)
+        guard plays > 0 else { return 0 }
+        let scaled = (Double(plays) / Double(top) * 4).rounded(.up)
         return min(4, max(1, Int(scaled)))
     }
 
@@ -179,8 +179,8 @@ struct MonthCalendar: View {
             }
             ForEach(1...dayCount, id: \.self) { d in
                 let day = first - 1 + Int32(d)
-                let count = counts[day] ?? 0
-                CalendarDay(day: day, number: d, count: count, level: level(count), isToday: day == today)
+                let plays = counts[day] ?? 0
+                CalendarDay(day: day, number: d, plays: plays, level: level(plays), isToday: day == today)
             }
         }
     }
@@ -202,12 +202,12 @@ struct MonthCalendar: View {
 struct CalendarDay: View {
     let day: Int32
     let number: Int
-    let count: Int
+    let plays: Int
     let level: Int
     let isToday: Bool
 
     var body: some View {
-        if count > 0 {
+        if plays > 0 {
             NavigationLink(value: DayLink(day: day)) { cell }
                 .buttonStyle(.plain)
         } else {
@@ -223,6 +223,6 @@ struct CalendarDay: View {
             .aspectRatio(1, contentMode: .fit)
             .background(RoundedRectangle(cornerRadius: 4).fill(Theme.heat(level)))
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.text, lineWidth: isToday ? 2 : 0))
-            .accessibilityLabel("\(Fmt.dayTitle(day)), \(Fmt.plays(count))")
+            .accessibilityLabel("\(Fmt.dayTitle(day)), \(Fmt.plays(plays))")
     }
 }
