@@ -129,54 +129,100 @@ struct MonthCalendar: View {
     private static let heads = ["M", "T", "W", "T", "F", "S", "S"]
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
 
-    var body: some View {
-        let first = Int32(year * 10_000 + month * 100 + 1)
+    private var first: Int32 { Int32(year * 10_000 + month * 100 + 1) }
+
+    private var dayCount: Int {
         let next = month == 12 ? Int32((year + 1) * 10_000 + 101) : Int32(year * 10_000 + (month + 1) * 100 + 1)
+        return max(Int(Prepared.dayOrdinal(next) - Prepared.dayOrdinal(first)), 1)
+    }
+
+    /// Empty cells before the 1st, so it lands on its weekday (Monday first).
+    private var lead: Int {
         let start = Prepared.dayOrdinal(first)
-        let days = max(Int(Prepared.dayOrdinal(next) - start), 1)
-        let lead = Int(((start + 3) % 7 + 7) % 7)
+        return Int(((start + 3) % 7 + 7) % 7)
+    }
+
+    private var total: Int { counts.values.reduce(0, +) }
+
+    private func level(_ count: Int) -> Int {
         let top = max(counts.values.max() ?? 1, 1)
-        let today = Fmt.dayNumber(.now)
+        guard count > 0 else { return 0 }
+        let scaled = (Double(count) / Double(top) * 4).rounded(.up)
+        return min(4, max(1, Int(scaled)))
+    }
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("\(Fmt.monthName(month)) \(String(year))").font(.app(16, .bold)).foregroundStyle(Theme.text)
-                Spacer()
-                Text(Fmt.plays(counts.values.reduce(0, +))).font(.app(12)).foregroundStyle(Theme.muted)
-            }
-            LazyVGrid(columns: columns, spacing: 4) {
-                ForEach(Array(Self.heads.enumerated()), id: \.offset) { head in
-                    Text(head.element).font(.app(10)).foregroundStyle(Theme.muted)
-                }
-                ForEach(0..<lead, id: \.self) { _ in Color.clear.aspectRatio(1, contentMode: .fit) }
-                ForEach(1...days, id: \.self) { d in
-                    let day = first - 1 + Int32(d)
-                    let count = counts[day] ?? 0
-                    let level = count == 0 ? 0 : min(4, max(1, Int((Double(count) / Double(top) * 4).rounded(.up))))
-                    let cell = Text("\(d)")
-                        .font(.app(12, day == today ? .bold : .regular))
-                        .foregroundStyle(Theme.heatInk(level))
-                        .frame(maxWidth: .infinity)
-                        .aspectRatio(1, contentMode: .fit)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(Theme.heat(level)))
-                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.text, lineWidth: day == today ? 2 : 0))
-                        .accessibilityLabel("\(Fmt.dayTitle(day)), \(Fmt.plays(count))")
-                    if count > 0 {
-                        NavigationLink(value: DayLink(day: day)) { cell }.buttonStyle(.plain)
-                    } else {
-                        cell
-                    }
-                }
-            }
-            HStack(spacing: 4) {
-                Spacer()
-                Text("Less").font(.app(10)).foregroundStyle(Theme.muted)
-                ForEach([0, 1, 3, 4], id: \.self) { l in
-                    RoundedRectangle(cornerRadius: 2).fill(Theme.heat(l)).frame(width: 10, height: 10)
-                }
-                Text("More").font(.app(10)).foregroundStyle(Theme.muted)
-            }
-            .accessibilityHidden(true)
+            title
+            grid
+            legend
         }
         .card()
+    }
+
+    private var title: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("\(Fmt.monthName(month)) \(String(year))").font(.app(16, .bold)).foregroundStyle(Theme.text)
+            Spacer()
+            Text(Fmt.plays(total)).font(.app(12)).foregroundStyle(Theme.muted)
+        }
+    }
+
+    private var grid: some View {
+        let today = Fmt.dayNumber(.now)
+        return LazyVGrid(columns: columns, spacing: 4) {
+            ForEach(Array(Self.heads.enumerated()), id: \.offset) { head in
+                Text(head.element).font(.app(10)).foregroundStyle(Theme.muted)
+            }
+            ForEach(0..<lead, id: \.self) { _ in
+                Color.clear.aspectRatio(1, contentMode: .fit)
+            }
+            ForEach(1...dayCount, id: \.self) { d in
+                let day = first - 1 + Int32(d)
+                let count = counts[day] ?? 0
+                CalendarDay(day: day, number: d, count: count, level: level(count), isToday: day == today)
+            }
+        }
+    }
+
+    private var legend: some View {
+        HStack(spacing: 4) {
+            Spacer()
+            Text("Less").font(.app(10)).foregroundStyle(Theme.muted)
+            ForEach([0, 1, 3, 4], id: \.self) { l in
+                RoundedRectangle(cornerRadius: 2).fill(Theme.heat(l)).frame(width: 10, height: 10)
+            }
+            Text("More").font(.app(10)).foregroundStyle(Theme.muted)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// One day on the calendar; days with plays open that day.
+struct CalendarDay: View {
+    let day: Int32
+    let number: Int
+    let count: Int
+    let level: Int
+    let isToday: Bool
+
+    var body: some View {
+        if count > 0 {
+            NavigationLink(value: DayLink(day: day)) { cell }
+                .buttonStyle(.plain)
+        } else {
+            cell
+        }
+    }
+
+    private var cell: some View {
+        Text(String(number))
+            .font(.app(12, isToday ? .bold : .regular))
+            .foregroundStyle(Theme.heatInk(level))
+            .frame(maxWidth: .infinity)
+            .aspectRatio(1, contentMode: .fit)
+            .background(RoundedRectangle(cornerRadius: 4).fill(Theme.heat(level)))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.text, lineWidth: isToday ? 2 : 0))
+            .accessibilityLabel("\(Fmt.dayTitle(day)), \(Fmt.plays(count))")
     }
 }
